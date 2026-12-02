@@ -3,12 +3,17 @@
   "id": "determinize",
   "name": "Determinize",
   "version": "0.1.0",
-  "description": "Probabilistic programs whose E draws determinization replaces by their means: inferred modes, the determinized program, runs of both, one run's steps, and exact values from finite models, with the simulator's port of the Lean implementation.",
+  "description": "Probabilistic programs whose E draws determinization replaces by their means: runs of both programs, the theorems' premises, inferred modes, the determinized program, one run's steps, and exact values and chains of finite models, with the simulator's port of the Lean implementation.",
   "aliases": ["det"],
   "extensions": [".det"],
-  "grammar": { "scopeName": "source.determinize", "path": "determinize.tmLanguage.json" },
+  "grammar": {
+    "scopeName": "source.determinize",
+    "path": "determinize.tmLanguage.json"
+  },
   "editor": {
-    "comments": { "block": ["(*", "*)"] },
+    "comments": {
+      "block": ["(*", "*)"]
+    },
     "brackets": [["(", ")"], ["[", "]"]],
     "indentUnit": "  ",
     "wordChars": "'"
@@ -18,7 +23,12 @@
       "id": "server",
       "serves": ["lsp", "outputs"],
       "variants": [
-        { "runtime": "js", "entry": "server.js", "files": ["server.js"], "policy": "wasm" }
+        {
+          "runtime": "js",
+          "entry": "server.js",
+          "files": ["server.js"],
+          "policy": "wasm"
+        }
       ]
     }
   ],
@@ -32,7 +42,23 @@
         "text/plain",
         "image/svg+xml",
         "application/vnd.playground.table+json",
-        "application/vnd.playground.verdicts+json",
+        "application/vnd.playground.diagnostics+json"
+      ]
+    },
+    {
+      "id": "premises",
+      "title": "Premises",
+      "triggers": ["change"],
+      "timeoutMs": 30000,
+      "kinds": ["application/vnd.playground.verdicts+json"]
+    },
+    {
+      "id": "modes",
+      "title": "Modes",
+      "triggers": ["change"],
+      "kinds": [
+        "text/plain",
+        "application/vnd.playground.code+json",
         "application/vnd.playground.diagnostics+json"
       ]
     },
@@ -49,7 +75,7 @@
     {
       "id": "steps",
       "title": "Steps",
-      "triggers": ["run"],
+      "triggers": ["change"],
       "timeoutMs": 10000,
       "kinds": [
         "text/plain",
@@ -60,7 +86,7 @@
     {
       "id": "exact",
       "title": "Exact",
-      "triggers": ["demand"],
+      "triggers": ["change"],
       "timeoutMs": 30000,
       "kinds": [
         "text/plain",
@@ -71,7 +97,7 @@
     {
       "id": "chains",
       "title": "Chains",
-      "triggers": ["demand"],
+      "triggers": ["change"],
       "timeoutMs": 30000,
       "kinds": [
         "text/plain",

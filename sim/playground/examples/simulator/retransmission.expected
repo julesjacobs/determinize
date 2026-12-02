@@ -1,4 +1,2 @@
-10 000 runs of each program; run i of both is at seed 1 + i, so that they share their G draws.
-1 returned value lies outside the axis.
-Variance-reduction factor 2.6523: for the same accuracy of the mean, the determinized program needs about 0.377 times as many runs.
-The premises of the theorems, as the check finds them in these runs:
+1 run outside the axis
+Variance-reduction factor 2.6523

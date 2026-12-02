@@ -9,7 +9,7 @@ import { test } from "node:test";
 import manifest from "../playground/source.json" with { type: "json" };
 import { examples } from "../src/core/examples.ts";
 import { bindingAt, completion, hover, signatureHelp } from "../src/playground/language.ts";
-import { chains, determinized, exact, runs, steps } from "../src/playground/outputs.ts";
+import { determinized, outputs, runs } from "../src/playground/outputs.ts";
 import type { Item, ProduceContext } from "../src/playground/rpc.ts";
 import { serve } from "../src/playground/rpc.ts";
 
@@ -62,21 +62,17 @@ test("playground: the examples from examples/ are in the simulator's gallery", (
   }
 });
 
-test("playground: every output answers on the gallery's first example", async () => {
+test("playground: the server produces exactly the manifest's outputs", () => {
+  assert.deepEqual(Object.keys(outputs).sort(), manifest.outputs.map((o) => o.id).sort());
+});
+
+test("playground: every output answers on the gallery's first example with its own kinds", async () => {
   const ctx = context(examples[0].source);
-  for (const produce of [
-    runs,
-    determinized,
-    exact,
-    chains,
-    (c: ProduceContext) => steps(c.document),
-  ]) {
-    const result = await produce(ctx);
-    assert.equal(result.status, "ok");
-    for (const item of result.items ?? []) {
-      const declared = manifest.outputs.flatMap((o) => o.kinds);
-      assert.ok(declared.includes(item.kind), item.kind);
-    }
+  for (const output of manifest.outputs) {
+    const result = await outputs[output.id](ctx);
+    assert.equal(result.status, "ok", output.id);
+    for (const item of result.items ?? [])
+      assert.ok(output.kinds.includes(item.kind), `${output.id}: ${item.kind}`);
   }
 });
 

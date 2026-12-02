@@ -252,10 +252,11 @@ expectations and certificate checks. No OCaml toolchain is required.
 [playgrounds](https://github.com/flgrubm/playgrounds): an editor for `.det` programs in any page,
 with Lean's front end behind it (diagnostics, the type and mode of what is under the pointer,
 completion, signature help for the primitives, and a name's definition, references and rename),
-and five outputs: `Runs` (both programs' output distributions, statistics and the theorems'
-premises, from 10 000 runs), `Determinized` (the inferred modes and the determinized program),
-`Steps` (one run, step by step), `Exact` (each finite model's exact values) and `Chains` (their
-Markov chains). The worker (`sim/src/playground/`) runs the simulator's core; the grammar
+and one output per concern: `Runs` (both programs' output distributions and statistics, from
+10 000 runs), `Premises` (the theorems' premises, as the simulator checks them in those runs),
+`Modes` (the inferred modes and the type), `Determinized` (the determinized program), `Steps` (one
+run, step by step), `Exact` (each finite model's exact values) and `Chains` (their Markov
+chains). The worker (`sim/src/playground/`) runs the simulator's core; the grammar
 (`determinize.tmLanguage.json`) colours the code before anything loads.
 
 The flake provides it as the playgrounds' built-in languages are provided:
