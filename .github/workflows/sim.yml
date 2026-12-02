@@ -1,5 +1,6 @@
 # Checks the simulator's formatting and lint with Biome and its types with TypeScript, runs its
-# tests, builds it into sim/dist/ and uploads that directory as the `simulator` artifact. On main,
+# tests, builds it into sim/dist/ and uploads that directory as the `simulator` artifact, and
+# checks its playground package with the playgrounds' conformance kit. On main,
 # pages.yml runs this workflow and publishes the artifact.
 #
 # Every `run` step executes inside the flake's `sim` dev shell, so Node.js, npm and Biome are the
@@ -22,6 +23,7 @@ on:
       - flake.lock
       - flake-modules/systems.nix
       - flake-modules/devshells/sim.nix
+      - flake-modules/playground.nix
       - .github/workflows/sim.yml
   workflow_call:
   workflow_dispatch:
@@ -56,6 +58,8 @@ jobs:
         run: npm test
       - name: Build
         run: npm run build
+      - name: Check the playground package
+        run: nix build --no-link -L .#checks.x86_64-linux.playground-conformance
       - name: Upload the simulator
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:

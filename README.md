@@ -13,7 +13,8 @@ formalization, exact expected-reward certificates, and a browser simulator.
   exact finite-state exploration, and kernel-checkable certificates.
 - `tests/`, `examples/`: shared `.det` programs and analytical expectations.
 - `tools/storm.py`: exact Storm comparison against independently checked certificates.
-- `sim/`: browser visualization of ordinary, symbolic, and determinized execution.
+- `sim/`: browser visualization of ordinary, symbolic, and determinized execution, and the
+  language package that embeds it in any page as a playground (`sim/playground/`).
 - `tex/`: paper sources and figures.
 - `artifact/`: the anonymized archive for the paper's double-blind review.
 
@@ -53,7 +54,7 @@ From the repository root:
 through. `test.sh` runs the full Lean test entry point, including the shared corpus
 and independent certificates. It accepts `--all` and `--statistical`.
 `check.sh --all` additionally checks theorem axioms, the simulator's formatting, lint,
-types, tests and build, the site in a browser, and the paper's Lean links and build. Select individual areas with
+types, tests and build, the playground package (with Nix), the site in a browser, and the paper's Lean links and build. Select individual areas with
 `./check.sh lean tex`, or use `./check.sh --changed` for areas affected by uncommitted
 changes. The scripts use tools on `PATH` first; Nix is optional.
 
@@ -244,3 +245,52 @@ Lean CLI produces.
 See the [Lean documentation](lean/README.md) for the language, theorem premises,
 and implementation limits, and the [test guide](tests/README.md) for analytical
 expectations and certificate checks. No OCaml toolchain is required.
+
+## Playground
+
+`sim/playground/` makes the simulator a language of
+[playgrounds](https://github.com/flgrubm/playgrounds): an editor for `.det` programs in any page,
+with Lean's front end behind it (diagnostics, the type and mode of what is under the pointer,
+completion, signature help for the primitives, and a name's definition, references and rename),
+and five outputs: `Runs` (both programs' output distributions, statistics and the theorems'
+premises, from 10 000 runs), `Determinized` (the inferred modes and the determinized program),
+`Steps` (one run, step by step), `Exact` (each finite model's exact values) and `Chains` (their
+Markov chains). The worker (`sim/src/playground/`) runs the simulator's core; the grammar
+(`determinize.tmLanguage.json`) colours the code before anything loads.
+
+The flake provides it as the playgrounds' built-in languages are provided:
+
+- `packages.<system>.playground`: the language package;
+- `packages.<system>.playgrounds`: a directory to serve at `/playgrounds/` with only this
+  language;
+- `flakeModules.playground`: for a flake that imports `playgrounds.flakeModules.default`, it adds
+  the package, as `playgrounds.languages.<id>.enable` adds a built-in one;
+- `checks.<system>.playground-conformance`: the playgrounds' conformance kit on the package.
+
+```nix
+{
+  imports = [
+    inputs.playgrounds.flakeModules.default
+    inputs.determinize.flakeModules.playground
+  ];
+}
+```
+
+Without flake-parts, pass `inputs.determinize.packages.${system}.playground` to
+`inputs.playgrounds.lib.mkPlaygrounds`. On a page:
+
+```html
+<script type="module" src="/playgrounds/element/code-playground.js"></script>
+<code-playground language="determinize">
+  let x = uniform(0, 1) in
+  let y = gaussian(x, 1) in
+  x * y
+</code-playground>
+```
+
+`npm run build:playground` in `sim/` builds the package's files into `sim/playground/dist/`, and
+`sim/test/playground.test.ts` checks that each example's run prints its `.expected` text
+(`UPDATE_PLAYGROUND=1 npm test` writes them). `./check.sh playground` and the simulator's workflow
+build the package with Nix and run the conformance kit on it. The worker speaks the playground
+protocol with a loop of its own (`rpc.ts`), so the bundle holds no code of the playgrounds
+repository. The anonymized archive leaves out `flake-modules/playground.nix` and its flake input.

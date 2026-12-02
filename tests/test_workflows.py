@@ -265,7 +265,8 @@ GUARDED = {
     "lean": [(["tests/**/*.py"], python_paths), (["lean/test.sh"], shell_paths),
              (["flake-modules/devshells/lean.nix"], nix_paths)],
     "sim": [(["sim/test/**", "sim/build.ts"], script_paths), (["sim/src/**"], import_paths),
-            (["sim/*.css"], css_paths), (["flake-modules/devshells/sim.nix"], nix_paths)],
+            (["sim/*.css"], css_paths),
+            (["flake-modules/devshells/sim.nix", "flake-modules/playground.nix"], nix_paths)],
     "tex": [(["tex/**/*.tex"], tex_paths), (["tex/*.py"], python_paths),
             (["flake-modules/devshells/tex.nix"], nix_paths)],
     # check.sh site builds the simulator and assembles the site with site/assemble.sh.
@@ -323,6 +324,8 @@ PULL_REQUEST_STARTS = {
     "sim/package-lock.json": {"sim", "site", "artifact"},
     "sim/e2e/site.spec.ts": {"sim", "site", "artifact"},
     "flake-modules/devshells/sim.nix": {"sim", "site", "artifact"},
+    "flake-modules/playground.nix": {"sim"},
+    "sim/playground/source.json": {"sim", "site", "artifact"},
     "site/index.html": {"site", "artifact"},
     "site/tokens.css": {"sim", "site", "artifact"},
     "site/fonts/atkinson-next-var.woff2": {"sim", "site", "artifact"},

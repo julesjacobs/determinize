@@ -47,6 +47,7 @@ on:
       - flake-modules/devshells/sim.nix
       - flake-modules/devshells/site.nix
       - flake-modules/devshells/tex.nix
+      - flake-modules/playground.nix
       - .github/workflows/**
   workflow_dispatch:
 
@@ -89,7 +90,7 @@ jobs:
           {
             echo "lean=${{ hashFiles('lean/**', '!lean/**/*.md', 'tests/**', '!tests/**/*.md', 'examples/**', 'run.sh', 'tools/bench.py', 'tools/benchmark_estimator_variance.py', 'tools/storm*.py', 'tools/storm-requirements.txt', 'site/status.py', 'flake.nix', 'flake.lock', 'flake-modules/systems.nix', 'flake-modules/devshells/lean.nix', '.github/workflows/**') }}"
             echo "docs=${{ hashFiles('lean/Determinize.lean', 'lean/Determinize/**/*.lean', 'lean/lakefile.toml', 'lean/lake-manifest.json', 'lean/lean-toolchain', 'lean/docbuild/**', 'flake.lock', '.github/workflows/pages.yml') }}"
-            echo "sim=${{ hashFiles('sim/**', 'tests/**', '!tests/**/*.md', 'examples/**', 'site/tokens.css', 'site/fonts/**', 'flake.nix', 'flake.lock', 'flake-modules/systems.nix', 'flake-modules/devshells/sim.nix', '.github/workflows/sim.yml') }}"
+            echo "sim=${{ hashFiles('sim/**', 'tests/**', '!tests/**/*.md', 'examples/**', 'site/tokens.css', 'site/fonts/**', 'flake.nix', 'flake.lock', 'flake-modules/systems.nix', 'flake-modules/devshells/sim.nix', 'flake-modules/playground.nix', '.github/workflows/sim.yml') }}"
             echo "tex=${{ hashFiles('tex/**', '!tex/**/*.md', 'lean/Determinize/**/*.lean', 'results/**', 'flake.nix', 'flake.lock', 'flake-modules/systems.nix', 'flake-modules/devshells/tex.nix', '.github/workflows/tex.yml') }}"
             echo "site=${{ hashFiles('site/**', '!site/status.py', 'sim/**', 'examples/**', 'lean/Determinize.lean', 'lean/Determinize/**/*.lean', '!lean/Determinize/Proof/**', 'flake.nix', 'flake.lock', 'flake-modules/systems.nix', 'flake-modules/devshells/sim.nix', 'flake-modules/devshells/site.nix', '.github/workflows/site.yml') }}"
             echo "artifact=${{ hashFiles('artifact/**', 'lean/**', '!lean/**/*.md', 'lean/README.md', 'lean/finite-model-contract.md', 'tests/**', '!tests/**/*.md', 'tests/README.md', '!tests/test_workflows.py', 'examples/**', 'benchmarks/**', 'tools/**', '!tools/dev-shell.sh', '!tools/paper-plots.py', 'results/**', 'run.sh', 'test.sh', 'sim/**', 'site/index.html', 'site/*.css', 'site/fonts/**', 'flake.nix', 'flake.lock', 'flake-modules/systems.nix', 'flake-modules/devshells/lean.nix', 'flake-modules/devshells/sim.nix', 'flake-modules/devshells/site.nix', '.github/workflows/artifact.yml') }}"

@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Repository build, test, and theorem-axiom checks.
 #
-#   check.sh [--quiet] AREA...      AREA in: sim bundle site tex lean det artifact
+#   check.sh [--quiet] AREA...      AREA in: sim bundle playground site tex lean det artifact
 #   check.sh --changed              pick areas from `git status` (what the Stop hook does)
-#   check.sh --all                  builds, full corpus/certificates, simulator, bundle, site, paper
-#                                   and the anonymized archive
+#   check.sh --all                  builds, full corpus/certificates, simulator, bundle, the
+#                                   playground package, site, paper and the anonymized archive
 #
 # Exit 0 = all selected checks passed, 1 = at least one failed. A human-readable
 # summary goes to stdout; the last ~40 lines of any failing tool go there too, after the
@@ -23,15 +23,17 @@ quiet=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --quiet) quiet=1 ;;
-    --all) areas+=(lean det sim bundle site tex artifact) ;;
+    --all) areas+=(lean det sim bundle playground site tex artifact) ;;
     --changed)
       changed="$(git status --porcelain --untracked-files=all | cut -c4-)"
-      grep -qE '^(check\.sh|tools/dev-shell\.sh)$' <<<"$changed" && areas+=(lean det sim bundle site tex artifact)
+      grep -qE '^(check\.sh|tools/dev-shell\.sh)$' <<<"$changed" && areas+=(lean det sim bundle playground site tex artifact)
       # The simulator's toolchain: the flake, which pins Node.js, and the sim shell.
       toolchain='^flake\.(nix|lock)$|^flake-modules/(systems|devshells/sim)\.nix$'
       # Any file under sim/; its build and test outputs are ignored, so git status lists none of them.
       grep -qE "^sim/|^(tests|examples)/|$toolchain" <<<"$changed" && areas+=(sim)
       grep -qE "^sim/(src|test)/|^sim/build\.|^sim/(package(-lock)?|tsconfig)\.json|^sim/index\.html|^examples/|$toolchain" <<<"$changed" && areas+=(bundle)
+      # The playground package: the simulator's sources, its own files and its flake module.
+      grep -qE "^sim/(src|playground)/|^sim/package(-lock)?\.json|^examples/|^flake-modules/playground\.nix$|$toolchain" <<<"$changed" && areas+=(playground)
       # site/status.py writes the README's status chips in pages.yml, and the tests of det test it.
       grep -qE "^site/|^sim/|^examples/|^flake-modules/devshells/site\.nix$|$toolchain" <(grep -vxF site/status.py <<<"$changed") && areas+=(site)
       # The landing page's quotes link names declared in the Lean modules outside Proof.
@@ -43,7 +45,7 @@ while [[ $# -gt 0 ]]; do
       grep -qE '^tests/|^examples/|^tools/|^(test|run)\.sh$|^lean/test\.sh$|^site/status\.py$' <<<"$changed" && areas+=(det)
       grep -qE '^artifact/|^sim/e2e/artifact\.spec\.ts$' <<<"$changed" && areas+=(artifact)
       ;;
-    sim|bundle|site|tex|lean|det|artifact) areas+=("$1") ;;
+    sim|bundle|playground|site|tex|lean|det|artifact) areas+=("$1") ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
   shift
@@ -81,6 +83,15 @@ for area in "${areas[@]}"; do
       out="$(cd sim && in_shell sim npm run build 2>&1)"
       if [[ $? -eq 0 ]]; then report bundle "npm run build OK"
       else fail=1; report bundle "npm run build FAILED" "$(tail_of <<<"$out")"; fi
+      ;;
+    playground)
+      # The language package for github.com/flgrubm/playgrounds, built and checked by its
+      # conformance kit (flake-modules/playground.nix); this area needs Nix.
+      if ! command -v nix >/dev/null; then fail=1; report playground "FAILED: needs Nix"; continue; fi
+      system="$(nix eval --raw --impure --expr builtins.currentSystem)"
+      out="$(nix build --no-link -L ".#checks.$system.playground-conformance" 2>&1)"
+      if [[ $? -eq 0 ]]; then report playground "conformance kit OK"
+      else fail=1; report playground "conformance kit FAILED" "$(grep -E '^(FAIL|error)' <<<"$out" | tail_of)"; fi
       ;;
     site)
       # The site's scripts and CSS, its quotes of the theorems, then the site as pages.yml
