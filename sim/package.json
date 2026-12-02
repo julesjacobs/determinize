@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "build": "node build.ts",
+    "build:playground": "node playground/build.ts",
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.node.json",
     "test": "node --import ./test/det-loader.ts --test 'test/**/*.test.ts'"
   },

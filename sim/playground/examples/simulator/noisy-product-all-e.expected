@@ -1,0 +1,4 @@
+Lean rejects the modes written in the program. This is its counterexample: the draws marked [E] replaced by their means anyway, every other draw kept random.
+10 000 runs of each program; run i of both is at seed 1 + i, so that they share their G draws.
+The determinized program's returned numbers don't vary here: the variance-reduction factor is infinite, and one run gives its mean.
+The premises of the theorems, as the check finds them in these runs:
