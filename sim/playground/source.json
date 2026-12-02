@@ -1,0 +1,117 @@
+{
+  "manifest": 1,
+  "id": "determinize",
+  "name": "Determinize",
+  "version": "0.1.0",
+  "description": "Probabilistic programs whose E draws determinization replaces by their means: inferred modes, the determinized program, runs of both, one run's steps, and exact values from finite models, with the simulator's port of the Lean implementation.",
+  "aliases": ["det"],
+  "extensions": [".det"],
+  "grammar": { "scopeName": "source.determinize", "path": "determinize.tmLanguage.json" },
+  "editor": {
+    "comments": { "block": ["(*", "*)"] },
+    "brackets": [["(", ")"], ["[", "]"]],
+    "indentUnit": "  ",
+    "wordChars": "'"
+  },
+  "workers": [
+    {
+      "id": "server",
+      "serves": ["lsp", "outputs"],
+      "variants": [
+        { "runtime": "js", "entry": "server.js", "files": ["server.js"], "policy": "wasm" }
+      ]
+    }
+  ],
+  "outputs": [
+    {
+      "id": "run",
+      "title": "Runs",
+      "triggers": ["run"],
+      "timeoutMs": 30000,
+      "kinds": [
+        "text/plain",
+        "image/svg+xml",
+        "application/vnd.playground.table+json",
+        "application/vnd.playground.verdicts+json",
+        "application/vnd.playground.diagnostics+json"
+      ]
+    },
+    {
+      "id": "determinized",
+      "title": "Determinized",
+      "triggers": ["change"],
+      "kinds": [
+        "text/plain",
+        "application/vnd.playground.code+json",
+        "application/vnd.playground.diagnostics+json"
+      ]
+    },
+    {
+      "id": "steps",
+      "title": "Steps",
+      "triggers": ["run"],
+      "timeoutMs": 10000,
+      "kinds": [
+        "text/plain",
+        "application/vnd.playground.code+json",
+        "application/vnd.playground.diagnostics+json"
+      ]
+    },
+    {
+      "id": "exact",
+      "title": "Exact",
+      "triggers": ["demand"],
+      "timeoutMs": 30000,
+      "kinds": [
+        "text/plain",
+        "application/vnd.playground.table+json",
+        "application/vnd.playground.diagnostics+json"
+      ]
+    },
+    {
+      "id": "chains",
+      "title": "Chains",
+      "triggers": ["demand"],
+      "timeoutMs": 30000,
+      "kinds": [
+        "text/plain",
+        "application/vnd.playground.graph+json",
+        "application/vnd.playground.diagnostics+json"
+      ]
+    }
+  ],
+  "examples": [
+    {
+      "name": "Noisy product",
+      "path": "examples/paper/noisy-product.det",
+      "expected": "examples/paper/noisy-product.expected"
+    },
+    {
+      "name": "Observe",
+      "path": "examples/simulator/observe.det",
+      "expected": "examples/simulator/observe.expected"
+    },
+    {
+      "name": "Retransmission",
+      "path": "examples/simulator/retransmission.det",
+      "expected": "examples/simulator/retransmission.expected"
+    },
+    {
+      "name": "Noisy product, both draws E",
+      "path": "examples/simulator/noisy-product-all-e.det",
+      "expected": "examples/simulator/noisy-product-all-e.expected"
+    },
+    {
+      "name": "An E draw that a branch reads",
+      "path": "examples/simulator/bad-e-branching.det",
+      "expected": "examples/simulator/bad-e-branching.expected"
+    },
+    {
+      "name": "A syntax error",
+      "path": "examples/error.det",
+      "expected": "examples/error.expected",
+      "status": "error"
+    }
+  ],
+  "license": "NOASSERTION"
+}

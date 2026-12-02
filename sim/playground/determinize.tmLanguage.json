@@ -1,0 +1,123 @@
+{
+  "$schema": "https://json.schemastore.org/tmlanguage.json",
+  "name": "Determinize",
+  "scopeName": "source.determinize",
+  "fileTypes": ["det"],
+  "patterns": [{ "include": "#expression" }],
+  "repository": {
+    "expression": {
+      "patterns": [
+        { "include": "#remainder" },
+        { "include": "#comment" },
+        { "include": "#binder" },
+        { "include": "#primitive" },
+        { "include": "#mean" },
+        { "include": "#keyword" },
+        { "include": "#builtin" },
+        { "include": "#constant" },
+        { "include": "#number" },
+        { "include": "#operator" },
+        { "include": "#punctuation" }
+      ]
+    },
+    "remainder": {
+      "comment": "discrete(p0, …, *) and discrete(*): the `(*` after `discrete` opens no comment.",
+      "match": "\\b(discrete)\\s*(?:(\\[)([EG])(\\]))?\\s*(\\()\\s*(\\*)\\s*(\\))",
+      "captures": {
+        "1": { "name": "support.function.distribution.determinize" },
+        "2": { "name": "punctuation.definition.mode.begin.determinize" },
+        "3": { "name": "storage.modifier.mode.determinize" },
+        "4": { "name": "punctuation.definition.mode.end.determinize" },
+        "5": { "name": "punctuation.parenthesis.determinize" },
+        "6": { "name": "keyword.operator.remainder.determinize" },
+        "7": { "name": "punctuation.parenthesis.determinize" }
+      }
+    },
+    "comment": {
+      "name": "comment.block.determinize",
+      "begin": "\\(\\*",
+      "end": "\\*\\)",
+      "beginCaptures": { "0": { "name": "punctuation.definition.comment.begin.determinize" } },
+      "endCaptures": { "0": { "name": "punctuation.definition.comment.end.determinize" } },
+      "patterns": [{ "include": "#comment" }]
+    },
+    "binder": {
+      "patterns": [
+        {
+          "match": "\\b(rec)\\s+([A-Za-z_][A-Za-z0-9_']*)\\s+([A-Za-z_][A-Za-z0-9_']*)",
+          "captures": {
+            "1": { "name": "keyword.other.rec.determinize" },
+            "2": { "name": "entity.name.function.determinize" },
+            "3": { "name": "variable.parameter.determinize" }
+          }
+        },
+        {
+          "match": "(?:\\b(fun|lambda)\\b|(\\\\))\\s*([A-Za-z_][A-Za-z0-9_']*)",
+          "captures": {
+            "1": { "name": "keyword.other.fun.determinize" },
+            "2": { "name": "keyword.other.fun.determinize" },
+            "3": { "name": "variable.parameter.determinize" }
+          }
+        },
+        {
+          "match": "\\b(let)\\s+([A-Za-z_][A-Za-z0-9_']*)",
+          "captures": {
+            "1": { "name": "keyword.other.let.determinize" },
+            "2": { "name": "variable.other.definition.determinize" }
+          }
+        }
+      ]
+    },
+    "primitive": {
+      "match": "\\b(uniform|gaussian|gauss|exponential|gamma|beta|flip|bernoulli|poisson|discrete_list|discrete)\\b\\s*(?:(\\[)([EG])(\\]))?",
+      "captures": {
+        "1": { "name": "support.function.distribution.determinize" },
+        "2": { "name": "punctuation.definition.mode.begin.determinize" },
+        "3": { "name": "storage.modifier.mode.determinize" },
+        "4": { "name": "punctuation.definition.mode.end.determinize" }
+      }
+    },
+    "mean": {
+      "comment": "The means that determinization puts in place of E draws.",
+      "match": "\\bmean_[a-z_]+\\b",
+      "name": "support.function.mean.determinize"
+    },
+    "keyword": {
+      "patterns": [
+        { "match": "\\b(if|then|else|match|with)\\b", "name": "keyword.control.determinize" },
+        { "match": "\\b(let|in|rec|fun|lambda)\\b", "name": "keyword.other.determinize" }
+      ]
+    },
+    "builtin": {
+      "match": "\\b(observe|fst|snd|inl|inr)\\b",
+      "name": "support.function.builtin.determinize"
+    },
+    "constant": {
+      "patterns": [
+        { "match": "\\b(true|false)\\b", "name": "constant.language.boolean.determinize" },
+        { "match": "\\[\\s*\\]", "name": "constant.language.nil.determinize" }
+      ]
+    },
+    "number": {
+      "match": "\\b[0-9]+(?:\\.[0-9]*)?(?:[eE][+-]?[0-9]+)?",
+      "name": "constant.numeric.determinize"
+    },
+    "operator": {
+      "patterns": [
+        { "match": "=>", "name": "keyword.operator.arrow.determinize" },
+        { "match": "::", "name": "keyword.operator.cons.determinize" },
+        { "match": "<=|<", "name": "keyword.operator.comparison.determinize" },
+        { "match": "[+\\-*/]", "name": "keyword.operator.arithmetic.determinize" },
+        { "match": "=", "name": "keyword.operator.assignment.determinize" },
+        { "match": "\\|", "name": "punctuation.separator.case.determinize" }
+      ]
+    },
+    "punctuation": {
+      "patterns": [
+        { "match": "[()]", "name": "punctuation.parenthesis.determinize" },
+        { "match": "[\\[\\]]", "name": "punctuation.bracket.determinize" },
+        { "match": ",", "name": "punctuation.separator.comma.determinize" }
+      ]
+    }
+  }
+}

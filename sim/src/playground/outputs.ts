@@ -1,0 +1,464 @@
+// The playground's outputs, each from the simulator's core: the runs of both programs (`run`),
+// the inferred modes and the determinized program (`determinized`), the steps of one run
+// (`steps`), the finite models' exact values (`exact`) and their chains (`chains`). Long work runs
+// in slices with a pause between them, so that a cancel ends it.
+import type { Analysis } from "../core/compiler/analyze.ts";
+import type { Expr } from "../core/compiler/ast.ts";
+import { prettyExpr, prettyWithSpans } from "../core/compiler/pretty.ts";
+import { sourcePrettyWithSpans } from "../core/compiler/print.ts";
+import type { ChainData, ExactOutcome } from "../core/exact.ts";
+import { outcomeSteps } from "../core/exact.ts";
+import { defaultLimits } from "../core/finite/explore.ts";
+import { rewardExplorer } from "../core/finite/reward.ts";
+import { formatNumber } from "../core/format.ts";
+import { affineToNumber, isConcreteAffine } from "../core/runtime/affine.ts";
+import { runIndex, runnerOf, sliceMs } from "../core/sampler.ts";
+import type { RunOutcome, Summary } from "../core/statistics.ts";
+import { addRuns, noRuns, runsOf, statsOf, varianceRatio } from "../core/statistics.ts";
+import { outcomesOf, runCoupling } from "../core/trace.ts";
+import { thin } from "../ui/charts.ts";
+import { modelText, reasonText } from "../ui/exact-view.ts";
+import type { Draw } from "../ui/steps.ts";
+import { stepFacts } from "../ui/steps.ts";
+import { premiseVerdict } from "../ui/verdict.ts";
+import { histogramSvg } from "./histogram.ts";
+import { analysisOf, lines } from "./language.ts";
+import type { Document, Item, ProduceContext, Produced } from "./rpc.ts";
+
+/** The runs of each program that `run` makes, at seed 1, as the simulator's first batches. */
+export const runCount = 10000;
+const seed = 1;
+/** The steps of one run that `steps` shows. */
+const shownSteps = 60;
+
+const kinds = {
+  code: "application/vnd.playground.code+json",
+  diagnostics: "application/vnd.playground.diagnostics+json",
+  graph: "application/vnd.playground.graph+json",
+  table: "application/vnd.playground.table+json",
+  verdicts: "application/vnd.playground.verdicts+json",
+};
+
+/** Ends work that the host cancelled; the loop answers the request as cancelled. */
+class Cancelled extends Error {}
+
+/** Lets the worker take messages, a cancel among them. */
+async function pause(signal: AbortSignal) {
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  if (signal.aborted) throw new Cancelled();
+}
+
+/** A line of text; as a line, it ends the block that the host and the conformance kit print. */
+const text = (data: string, id?: string): Item => ({
+  kind: "text/plain",
+  data: `${data}\n`,
+  ...(id ? { id } : {}),
+});
+
+function code(
+  document: Document,
+  printed: {
+    text: string;
+    spans: { start: number; end: number; expr: { from: number; to: number } }[];
+  },
+) {
+  const at = lines(document.text);
+  const out = lines(printed.text);
+  const mappings = printed.spans
+    .filter(({ expr }) => expr.from < expr.to && expr.to <= document.text.length)
+    .map(({ start, end, expr }) => ({
+      from: out.range({ from: start, to: end }),
+      to: at.range(expr),
+    }));
+  return { kind: kinds.code, data: { language: "determinize", text: printed.text, mappings } };
+}
+
+/** Why there is nothing to run: Lean's diagnostics. */
+function rejected(document: Document, analysis: Analysis & { ok: false }): Produced {
+  const at = lines(document.text);
+  const diagnostics = analysis.diagnostics.map((d) => ({
+    range: at.range({ from: d.from ?? 0, to: d.to ?? d.from ?? 0 }),
+    severity: 1,
+    message: d.message,
+  }));
+  const why =
+    analysis.stage === null
+      ? "The simulator failed on the program."
+      : `Lean's front end rejects the program at ${analysis.stage === "parse" ? "parsing" : analysis.stage}.`;
+  return { status: "error", items: [text(why), { kind: kinds.diagnostics, data: diagnostics }] };
+}
+
+const counterexampleNote =
+  "Lean rejects the modes written in the program. This is its counterexample: the draws marked [E] replaced by their means anyway, every other draw kept random.";
+
+export function determinized({ document }: ProduceContext): Produced {
+  const analysis = analysisOf(document.text);
+  if (analysis.ok) {
+    return {
+      status: "ok",
+      items: [
+        text(`The source with the modes that inference assigns; its type is ${analysis.type}.`),
+        code(document, prettyWithSpans(analysis.annotated)),
+        text("Determinized: every E draw replaced by its mean."),
+        code(document, sourcePrettyWithSpans(analysis.program.determinized)),
+      ],
+    };
+  }
+  if (analysis.counterexample) {
+    return {
+      status: "ok",
+      items: [
+        text(counterexampleNote),
+        code(document, sourcePrettyWithSpans(analysis.counterexample.program.determinized)),
+      ],
+    };
+  }
+  return rejected(document, analysis);
+}
+
+/** The table of the runs' statistics. */
+function runsTable(summaries: [Summary, Summary]) {
+  const stats = summaries.map(statsOf);
+  const row = (label: string, f: (i: number) => string) => [label, f(0), f(1)];
+  return {
+    kind: kinds.table,
+    data: {
+      columns: ["", "Source", "Determinized"],
+      rows: [
+        row("Mean", (i) => formatNumber(stats[i].mean)),
+        row("95 % ±", (i) => formatNumber(1.96 * stats[i].standardError)),
+        row("Variance", (i) => formatNumber(stats[i].variance)),
+        row("Returned", (i) => `${thin(summaries[i].count)} of ${thin(summaries[i].runs)}`),
+      ],
+    },
+  };
+}
+
+/** The values that runs returned that aren't numbers, by how often. */
+function valueCounts(outcomes: RunOutcome[]) {
+  const counts = new Map<string, number>();
+  for (const o of outcomes)
+    if (o.kind === "returned" && o.number === null)
+      counts.set(o.display, (counts.get(o.display) ?? 0) + 1);
+  return counts;
+}
+
+export async function runs({ document, signal }: ProduceContext): Promise<Produced> {
+  const analysis = analysisOf(document.text);
+  const runner = runnerOf(analysis);
+  if (!runner) return rejected(document, analysis as Analysis & { ok: false });
+  const outcomes: [RunOutcome[], RunOutcome[]] = [[], []];
+  let deadline = Date.now() + sliceMs;
+  for (let index = 0; index < runCount; index++) {
+    const run = runIndex(runner, seed, index);
+    outcomes[0].push(run.source);
+    outcomes[1].push(run.determinized);
+    if (Date.now() >= deadline) {
+      await pause(signal);
+      deadline = Date.now() + sliceMs;
+    }
+  }
+  const all = outcomes.map((o) => runsOf(o));
+  const summaries: [Summary, Summary] = [addRuns(noRuns, all[0]), addRuns(noRuns, all[1])];
+  const stats = summaries.map(statsOf);
+  const items: Item[] = [];
+  if (!analysis.ok) items.push(text(counterexampleNote));
+  items.push(
+    text(
+      `${thin(runCount)} runs of each program; run i of both is at seed ${seed} + i, so that they share their G draws.`,
+    ),
+  );
+  const histogram = histogramSvg(
+    ["Source", "Determinized"].map((label, i) => ({
+      label,
+      values: all[i].values,
+      mean: stats[i].mean,
+      variance: stats[i].variance,
+    })),
+  );
+  if (histogram) {
+    items.push({ kind: "image/svg+xml", data: histogram.svg });
+    if (histogram.outside > 0) {
+      const values = histogram.outside === 1 ? "returned value lies" : "returned values lie";
+      items.push(text(`${thin(histogram.outside)} ${values} outside the axis.`));
+    }
+  }
+  for (const [i, label] of ["Source", "Determinized"].entries()) {
+    const counts = valueCounts(outcomes[i]);
+    if (counts.size === 0) continue;
+    const rows = [...counts].sort((a, b) => b[1] - a[1]).slice(0, 10);
+    items.push({ kind: kinds.table, data: { columns: [`${label} returned`, "Runs"], rows } });
+  }
+  items.push(runsTable(summaries));
+  const ratio = varianceRatio(stats[0], stats[1]);
+  items.push(
+    text(
+      Number.isFinite(ratio.value) && ratio.value > 0
+        ? `Variance-reduction factor ${formatNumber(ratio.value)}: for the same accuracy of the mean, the determinized program needs about ${formatNumber(1 / ratio.value)} times as many runs.`
+        : ratio.explanation,
+    ),
+  );
+  const verdict = premiseVerdict(analysis, summaries[0], seed);
+  const premises = [
+    ["Typed at float[E]", verdict.type],
+    ["Domain-safe", verdict.safe],
+    ["Returns with positive probability", verdict.returns],
+  ] as const;
+  items.push(text("The premises of the theorems, as the check finds them in these runs:"), {
+    kind: kinds.verdicts,
+    data: premises
+      .filter(([, premise]) => premise.status !== "unchecked")
+      .map(([name, premise]) => ({
+        name,
+        ok: premise.status === "holds",
+        message: `${premise.status === "open" ? "open: " : ""}${premise.text}${premise.detail ? ` (${premise.detail})` : ""}`,
+      })),
+  });
+  return { status: "ok", items };
+}
+
+/** The value a run ended with, in words. */
+function ended(outcome: RunOutcome) {
+  if (outcome.kind === "returned") return `returns ${roundedText(outcome.display)}`;
+  if (outcome.kind === "rejected") return "is rejected by observe";
+  return `fails: ${outcome.message}`;
+}
+
+/** `expr` with every number that a step computed rounded as the simulator shows it; the
+ * literals of the source stay as they are. */
+function rounded(expr: Expr): Expr {
+  if (expr.kind === "SymFloat" && isConcreteAffine(expr.affine)) {
+    return { kind: "Const", value: affineToNumber(expr.affine), from: expr.from, to: expr.to };
+  }
+  if (expr.kind === "Const")
+    return expr.exact ? expr : { ...expr, value: Number(formatNumber(expr.value)) };
+  const copy: Record<string, unknown> = { ...expr };
+  for (const [key, value] of Object.entries(expr)) {
+    if (Array.isArray(value)) {
+      copy[key] = value.map((item) =>
+        item && typeof item === "object" && "kind" in item
+          ? rounded(item)
+          : item && typeof item === "object" && "value" in item
+            ? { ...item, value: rounded(item.value) }
+            : item,
+      );
+    } else if (value && typeof value === "object" && "kind" in value) {
+      copy[key] = rounded(value as Expr);
+    }
+  }
+  return copy as Expr;
+}
+
+const printed = (expr: Expr) => prettyExpr(rounded(expr));
+
+/** `text`, printed by the step table's helpers, with its long decimals rounded as `rounded`
+ * rounds them. */
+const roundedText = (text: string) =>
+  text.replace(/\d+\.\d{5,}(?:e[+-]?\d+)?/g, (number) => formatNumber(Number(number)));
+
+/** A draw of a step: what it bound, the value and the distribution. */
+function drawn(draw: Draw) {
+  const value = printed(draw.value);
+  return `${draw.name && draw.name !== "_" ? `${draw.name} = ` : ""}${value} from ${roundedText(draw.distribution)}`;
+}
+
+/** The steps of one run at `at`. */
+export function steps(document: Document, at = seed): Produced {
+  const analysis = analysisOf(document.text);
+  if (!analysis.ok && !analysis.counterexample) return rejected(document, analysis);
+  const trace = runCoupling(document.text, at);
+  const positions = lines(document.text);
+  const items: Item[] = [
+    text(
+      `One run at seed ${at}: each step of the source and, where it differs, of the determinized program. Both make the same G draws.${trace.counterexample ? ` ${counterexampleNote}` : ""}`,
+    ),
+  ];
+  const frames = trace.frames.slice(0, shownSteps);
+  frames.forEach((frame, k) => {
+    const facts = stepFacts(k === 0 ? null : trace.frames[k - 1], frame);
+    const notes = [`step ${frame.step}`];
+    if (facts.gDraw) notes.push(`G draw ${drawn(facts.gDraw)}, in both`);
+    if (facts.eDraw) notes.push(`E draw ${drawn(facts.eDraw)}, in the source only`);
+    if (facts.mean) notes.push(`${roundedText(facts.mean.call)} = ${printed(facts.mean.value)}`);
+    const source = printed(frame.original);
+    const det = printed(frame.determinized);
+    const body = source === det ? source : `${source}\n(* determinized *)\n${det}`;
+    items.push({
+      kind: kinds.code,
+      id: `step-${frame.step}`,
+      data: { language: "determinize", text: `(* ${notes.join("; ")} *)\n${body}` },
+      ...(facts.reduced
+        ? { source: positions.range({ from: facts.reduced.from, to: facts.reduced.headTo }) }
+        : {}),
+    });
+  });
+  const more = trace.frames.length - frames.length;
+  const outcome = outcomesOf(trace);
+  const end = trace.stopped
+    ? `The run stops after ${trace.frames.length - 1} steps, at the step table's limit.`
+    : `The source ${ended(outcome.source)}; the determinized program ${ended(outcome.determinized)}.`;
+  items.push({
+    ...text(`${more > 0 ? `${more} more steps. ` : ""}${end}`, "end"),
+    actions: [{ id: "seed", title: "Another run", args: { seed: at + 1 } }],
+  });
+  return { status: trace.ok ? "ok" : "error", items };
+}
+
+/** One program's finite model in Lean's additive mode, the CLI's default, and its exact values,
+ * explored in slices. */
+async function explored(
+  program: Parameters<typeof rewardExplorer>[0],
+  source: Parameters<typeof rewardExplorer>[1],
+  signal: AbortSignal,
+): Promise<ExactOutcome> {
+  const exploration = rewardExplorer(program, source, defaultLimits);
+  let deadline = 0;
+  const late = () => Date.now() >= deadline;
+  for (;;) {
+    deadline = Date.now() + sliceMs;
+    const result = exploration.run(late);
+    if (result) {
+      const solving = outcomeSteps(result);
+      for (;;) {
+        deadline = Date.now() + sliceMs;
+        let step = solving.next();
+        while (!step.done && !late()) step = solving.next();
+        if (step.done) return step.value;
+        await pause(signal);
+      }
+    }
+    await pause(signal);
+  }
+}
+
+/** Both programs' outcomes, for the last few texts: `exact` and `chains` share them. */
+const exactCache = new Map<string, [ExactOutcome, ExactOutcome]>();
+
+async function exactOf(analysis: Analysis & { ok: true }, key: string, signal: AbortSignal) {
+  let outcomes = exactCache.get(key);
+  if (!outcomes) {
+    const { source, determinized } = analysis.program;
+    outcomes = [
+      await explored(source, source, signal),
+      await explored(determinized, source, signal),
+    ];
+    exactCache.set(key, outcomes);
+    if (exactCache.size > 4) exactCache.delete(exactCache.keys().next().value as string);
+  }
+  return outcomes;
+}
+
+const exactNumber = (q: { fraction: string; value: number } | null) =>
+  q ? (q.fraction.includes("/") ? `${q.fraction} ≈ ${formatNumber(q.value)}` : q.fraction) : "–";
+
+const subjects = ["Source", "Determinized"] as const;
+
+export async function exact({ document, signal }: ProduceContext): Promise<Produced> {
+  const analysis = analysisOf(document.text);
+  if (!analysis.ok) return rejected(document, analysis);
+  const outcomes = await exactOf(analysis, document.text, signal);
+  const items: Item[] = [
+    text(
+      "Exact values from each program's finite model, as Lean's CLI computes them in its additive mode.",
+    ),
+  ];
+  if (outcomes.some((o) => o.kind === "finite")) {
+    const row = (label: string, f: (o: ExactOutcome & { kind: "finite" }) => string) => [
+      label,
+      ...outcomes.map((o) => (o.kind === "finite" ? f(o) : modelText(o))),
+    ];
+    items.push({
+      kind: kinds.table,
+      data: {
+        columns: ["", ...subjects],
+        rows: [
+          row("Model", (o) => modelText(o)),
+          row("Return probability", (o) => exactNumber(o.returnProbability)),
+          row("Mean", (o) => exactNumber(o.mean)),
+          row("Variance", (o) => exactNumber(o.variance)),
+        ],
+      },
+    });
+  }
+  const reasons = outcomes.map((o) => reasonText(o, document.text));
+  if (reasons[0] !== null && reasons[0] === reasons[1])
+    items.push(text(`Neither program has exact values. ${reasons[0]}`));
+  else {
+    for (const [i, label] of subjects.entries()) {
+      if (reasons[i] !== null) items.push(text(`${label}: no exact values. ${reasons[i]}`));
+    }
+  }
+  const [s, d] = outcomes;
+  if (
+    s.kind === "finite" &&
+    d.kind === "finite" &&
+    s.variance &&
+    d.variance &&
+    d.variance.value > 0
+  ) {
+    items.push(
+      text(
+        `Variance-reduction factor ${formatNumber(s.variance.value / d.variance.value)}, exactly.`,
+      ),
+    );
+  }
+  return { status: "ok", items };
+}
+
+function graphOf(document: Document, chain: ChainData & { kind: "chain" }) {
+  const at = lines(document.text);
+  const line = (from: number) => at.position(from).line + 1;
+  const nodes = chain.nodes.map((node, i) => {
+    const id = `n${i}`;
+    if (node.kind === "branch") {
+      const site = node.sites[0];
+      const where = site ? `, line ${line(site.from)}` : "";
+      return {
+        id,
+        label: `${node.distribution}[${node.mode}]${where}`,
+        kind: `mode-${node.mode.toLowerCase()}`,
+        ...(site ? { range: at.range(site) } : {}),
+      };
+    }
+    if (node.kind === "returned") return { id, label: `returns ${node.value}`, kind: "returned" };
+    return { id, label: node.kind, kind: node.kind };
+  });
+  const edgeLabel = (e: { probability: string; reward: string }) =>
+    e.reward === "0" ? e.probability : `${e.probability}, +${e.reward}`;
+  // A step back to the same node is part of the node's label: the host draws no loops.
+  for (const e of chain.edges) {
+    if (e.from === e.to) nodes[e.from].label += `, again with ${edgeLabel(e)}`;
+  }
+  const edges = chain.edges
+    .filter((e) => e.from !== e.to)
+    .map((e) => ({ from: `n${e.from}`, to: `n${e.to}`, label: edgeLabel(e) }));
+  return { kind: kinds.graph, data: { nodes, edges, layout: "layered" } };
+}
+
+export async function chains({ document, signal }: ProduceContext): Promise<Produced> {
+  const analysis = analysisOf(document.text);
+  if (!analysis.ok) return rejected(document, analysis);
+  const outcomes = await exactOf(analysis, document.text, signal);
+  const items: Item[] = [];
+  for (const [i, label] of subjects.entries()) {
+    const o = outcomes[i];
+    const chain = o.kind === "finite" || o.kind === "too many" ? o.chain : null;
+    if (chain?.kind === "chain") {
+      const entry =
+        chain.entry === "0" ? "" : ` Its runs add ${chain.entry} on the way to the first node.`;
+      items.push(
+        text(`${label}: its finite model's chain, steps of probability 1 contracted.${entry}`),
+        graphOf(document, chain),
+      );
+    } else if (chain) {
+      items.push(
+        text(
+          `${label}: a chain of ${chain.nodes} nodes and ${chain.edges} edges, more than are drawn.`,
+        ),
+      );
+    } else {
+      items.push(text(`${label}: no chain. ${reasonText(o, document.text)}`));
+    }
+  }
+  return { status: "ok", items };
+}
