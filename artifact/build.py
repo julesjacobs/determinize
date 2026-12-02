@@ -15,7 +15,8 @@ On the way, links to the repository and to the published site become links into 
 the pages of source/ from the website, to the files themselves from the other files. The landing
 page loses the metadata and the footer that name the published site and the commit, the
 simulator its source maps, recorded absolute paths their home directory, and the files of
-SECTIONS the sections that discuss drafts of the paper. Each entry of the zip has the same
+SECTIONS the sections that discuss drafts of the paper, and flake.nix and flake.lock the inputs of
+UNSHIPPED_INPUTS. Each entry of the zip has the same
 timestamp and no owner, so the zip says nothing about when or by whom it was built.
 
 The documentation's source links name the commit it was rendered from. Unless the Lean sources
@@ -101,6 +102,15 @@ SHIPPED = [
 SECTIONS = {
     # It compares the Lean development with drafts of the paper at named commits.
     "lean/README.md": ["## Deviations from the paper"],
+}
+
+# Flake inputs that only modules the archive leaves out use, with those modules: flake.nix and
+# flake.lock lose them, as the archive's flake has no use for them and their URLs may name the
+# authors. The build fails when one is missing, as SECTIONS does.
+UNSHIPPED_INPUTS = {
+    # github.com/flgrubm/playgrounds, which flake-modules/playground.nix builds the simulator's
+    # playground package with.
+    "playgrounds": "flake-modules/playground.nix",
 }
 
 # The published site and the repository, whose links the archive replaces.
@@ -306,6 +316,44 @@ def remove_sections(text, path):
     return text
 
 
+def remove_flake_inputs(text, path):
+    """flake.nix and flake.lock without the inputs of UNSHIPPED_INPUTS."""
+    if path == "flake.nix":
+        for name in UNSHIPPED_INPUTS:
+            # The input's block or line, with the comment lines above it.
+            entry = re.compile(rf"(?:^ *#[^\n]*\n)*^( *){name}(?: = \{{\n.*?^\1\}};|\.url = [^\n]*;)\n",
+                               re.S | re.M)
+            text, count = entry.subn("", text)
+            if count != 1:
+                raise Failure(f"flake.nix has no input {name}; update UNSHIPPED_INPUTS in artifact/build.py")
+    elif path == "flake.lock":
+        lock = json.loads(text)
+        nodes = lock["nodes"]
+        root = nodes[lock["root"]]["inputs"]
+        for name in UNSHIPPED_INPUTS:
+            if root.pop(name, None) is None:
+                raise Failure(f"flake.lock has no input {name}; update UNSHIPPED_INPUTS in artifact/build.py")
+        # The nodes that the remaining inputs still reach; an input that follows another names a
+        # path of input names from the root.
+        reached, pending = set(), [lock["root"]]
+        def resolve(target):
+            if isinstance(target, str):
+                return target
+            node = lock["root"]
+            for name in target:
+                node = resolve(nodes[node]["inputs"][name])
+            return node
+        while pending:
+            node = pending.pop()
+            if node in reached:
+                continue
+            reached.add(node)
+            pending.extend(resolve(target) for target in nodes[node].get("inputs", {}).values())
+        lock["nodes"] = {key: value for key, value in nodes.items() if key in reached}
+        text = json.dumps(lock, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
+    return text
+
+
 def remove_result_revision(text, path):
     if path.startswith("results/") and path.endswith(".json"):
         data = json.loads(text)
@@ -468,6 +516,7 @@ def build(sim: Path, docs: Path, allow_stale: bool):
     links = Links(tree, set(texts), bool(stale))
     for path, text in texts.items():
         text = remove_sections(text, path)
+        text = remove_flake_inputs(text, path)
         text = remove_result_revision(text, path)
         text = HOME_CHECKOUT.sub("", text)
         text = MAC_TEMPORARY.sub("$TMPDIR/", text)
@@ -475,6 +524,9 @@ def build(sim: Path, docs: Path, allow_stale: bool):
         if text != texts[path]:
             texts[path] = text
             tree.write(path, text)
+    for module in UNSHIPPED_INPUTS.values():
+        if module in texts:
+            raise Failure(f"The archive ships {module}, whose input UNSHIPPED_INPUTS leaves out")
     for path in SECTIONS:
         if path not in texts:
             raise Failure(f"SECTIONS names {path}, which the archive does not ship")
