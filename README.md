@@ -263,15 +263,16 @@ The flake provides it as the playgrounds' built-in languages are provided:
 - `packages.<system>.playground`: the language package;
 - `packages.<system>.playgrounds`: a directory to serve at `/playgrounds/` with only this
   language;
-- `flakeModules.playground`: for a flake that imports `playgrounds.flakeModules.default`, it adds
+- `flakeModules.playgrounds`: for a flake that imports `playgrounds.flakeModules.default`, it adds
   the package, as `playgrounds.languages.<id>.enable` adds a built-in one;
-- `checks.<system>.playground-conformance`: the playgrounds' conformance kit on the package.
+- `checks.<system>.playground-conformance`: the playgrounds' conformance kit on the package;
+- `checks.<system>.playground-flake-module`: a site that imports both modules serves the package.
 
 ```nix
 {
   imports = [
     inputs.playgrounds.flakeModules.default
-    inputs.determinize.flakeModules.playground
+    inputs.determinize.flakeModules.playgrounds
   ];
 }
 ```
@@ -291,6 +292,6 @@ Without flake-parts, pass `inputs.determinize.packages.${system}.playground` to
 `npm run build:playground` in `sim/` builds the package's files into `sim/playground/dist/`, and
 `sim/test/playground.test.ts` checks that each example's run prints its `.expected` text
 (`UPDATE_PLAYGROUND=1 npm test` writes them). `./check.sh playground` and the simulator's workflow
-build the package with Nix and run the conformance kit on it. The worker speaks the playground
+build the package with Nix and run both checks. The worker speaks the playground
 protocol with a loop of its own (`rpc.ts`), so the bundle holds no code of the playgrounds
 repository. The anonymized archive leaves out `flake-modules/playground.nix` and its flake input.

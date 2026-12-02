@@ -59,7 +59,9 @@ jobs:
       - name: Build
         run: npm run build
       - name: Check the playground package
-        run: nix build --no-link -L .#checks.x86_64-linux.playground-conformance
+        run: >-
+          nix build --no-link -L .#checks.x86_64-linux.playground-conformance
+          .#checks.x86_64-linux.playground-flake-module
       - name: Upload the simulator
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
