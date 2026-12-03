@@ -15,6 +15,54 @@
         "type": "github"
       }
     },
+    "deduxit": {
+      "inputs": {
+        "crane": [
+          "playgrounds",
+          "crane"
+        ],
+        "devshell": [
+          "playgrounds",
+          "devshell"
+        ],
+        "flake-parts": [
+          "playgrounds",
+          "flake-parts"
+        ],
+        "import-tree": [
+          "playgrounds",
+          "import-tree"
+        ],
+        "kani": "kani",
+        "nanoyalla": "nanoyalla",
+        "nixpkgs": [
+          "playgrounds",
+          "nixpkgs"
+        ],
+        "rocq-deduxit": "rocq-deduxit",
+        "rust-overlay": [
+          "playgrounds",
+          "rust-overlay"
+        ],
+        "treefmt-nix": [
+          "playgrounds",
+          "treefmt-nix"
+        ]
+      },
+      "locked": {
+        "lastModified": 1796219242,
+        "narHash": "sha256-rOf5WT8aWlEWIIHNTsCXcXVaSCqclvYKwLGR2KN71o4=",
+        "owner": "deduxit",
+        "repo": "deduxit",
+        "rev": "b726f4fcb200927bd7c9fa2f598dd98caf8226dd",
+        "type": "github"
+      },
+      "original": {
+        "owner": "deduxit",
+        "repo": "deduxit",
+        "type": "github"
+      }
+    },
     "devshell": {
       "inputs": {
         "nixpkgs": [
@@ -124,6 +172,23 @@
         "type": "github"
       }
     },
+    "kani": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1789503837,
+        "narHash": "sha256-6BT2BGgrkeZ5yoLj6ra01kECqbGVJfbkoch1ns7HXH0=",
+        "owner": "model-checking",
+        "repo": "kani",
+        "rev": "0d2328a93f0e0ff66132d6bfa1a7d884877cf862",
+        "type": "github"
+      },
+      "original": {
+        "owner": "model-checking",
+        "ref": "kani-0.68.0",
+        "repo": "kani",
+        "type": "github"
+      }
+    },
     "koka-dev": {
       "flake": false,
       "locked": {
@@ -154,6 +219,23 @@
       "original": {
         "owner": "dune-universe",
         "repo": "mirage-opam-overlays",
+        "type": "github"
+      }
+    },
+    "nanoyalla": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1744023336,
+        "narHash": "sha256-r8VqJAoVCmRkHopZHC8NmANna9LFqZ4d/N3gQL+fTj4=",
+        "owner": "ComputerAidedLL",
+        "repo": "click-and-collect",
+        "rev": "6b1c25ff30a1c1dbfccdc0c1cebc272a67ab0137",
+        "type": "github"
+      },
+      "original": {
+        "owner": "ComputerAidedLL",
+        "repo": "click-and-collect",
+        "rev": "6b1c25ff30a1c1dbfccdc0c1cebc272a67ab0137",
         "type": "github"
       }
     },
@@ -292,6 +374,7 @@
     "playgrounds": {
       "inputs": {
         "crane": "crane",
+        "deduxit": "deduxit",
         "devshell": "devshell",
         "flake-parts": [
           "flake-parts"
@@ -311,16 +394,59 @@
         "treefmt-nix": "treefmt-nix"
       },
       "locked": {
-        "lastModified": 1796223380,
-        "narHash": "sha256-RVAXDutMpZwxNUzuwNdxB5V77uawUlmorWbg+4vBWBE=",
+        "lastModified": 1796288465,
+        "narHash": "sha256-h9Q686MuDXWJadw3sUS9cbs1TqhrrQJ1TMqXjTVgjDc=",
         "owner": "flgrubm",
         "repo": "playgrounds",
-        "rev": "f153ca029072e908b30d437fcdab7ced5e3c25d8",
+        "rev": "356dc56ce2f666a4663a775e145ce36b95622132",
         "type": "github"
       },
       "original": {
         "owner": "flgrubm",
         "repo": "playgrounds",
+        "type": "github"
+      }
+    },
+    "rocq-deduxit": {
+      "inputs": {
+        "flake-parts": [
+          "playgrounds",
+          "deduxit",
+          "flake-parts"
+        ],
+        "import-tree": [
+          "playgrounds",
+          "deduxit",
+          "import-tree"
+        ],
+        "nanoyalla": [
+          "playgrounds",
+          "deduxit",
+          "nanoyalla"
+        ],
+        "nixpkgs": [
+          "playgrounds",
+          "deduxit",
+          "nixpkgs"
+        ],
+        "treefmt-nix": [
+          "playgrounds",
+          "deduxit",
+          "treefmt-nix"
+        ],
+        "yalla": "yalla"
+      },
+      "locked": {
+        "lastModified": 1795872152,
+        "narHash": "sha256-73S7rnK6xzULIaaa1xtZqBNTEEzoBNecCsJZwd/sMoA=",
+        "owner": "deduxit",
+        "repo": "rocq-deduxit",
+        "rev": "27d5191acf89aafb79ff71a6acf2b759e6600ee8",
+        "type": "github"
+      },
+      "original": {
+        "owner": "deduxit",
+        "repo": "rocq-deduxit",
         "type": "github"
       }
     },
@@ -401,6 +527,23 @@
       "original": {
         "owner": "numtide",
         "repo": "treefmt-nix",
+        "type": "github"
+      }
+    },
+    "yalla": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1776080721,
+        "narHash": "sha256-e7zGsQfe20WVwqDQFE1WQ4Rk7cABv8gj8awbALe1Rlw=",
+        "owner": "olaure01",
+        "repo": "yalla",
+        "rev": "a138437625f5bb39221cd6171b7dc464e15bbf8b",
+        "type": "github"
+      },
+      "original": {
+        "owner": "olaure01",
+        "repo": "yalla",
+        "rev": "a138437625f5bb39221cd6171b7dc464e15bbf8b",
         "type": "github"
       }
     }

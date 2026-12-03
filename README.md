@@ -252,10 +252,11 @@ expectations and certificate checks. No OCaml toolchain is required.
 [playgrounds](https://github.com/flgrubm/playgrounds): an editor for `.det` programs in any page,
 with Lean's front end behind it (diagnostics, the type and mode of what is under the pointer,
 completion, signature help for the primitives, and a name's definition, references and rename),
-and five outputs: `Runs` (both programs' output distributions, statistics and the theorems'
-premises, from 10 000 runs), `Determinized` (the inferred modes and the determinized program),
-`Steps` (one run, step by step), `Exact` (each finite model's exact values) and `Chains` (their
-Markov chains). The worker (`sim/src/playground/`) runs the simulator's core; the grammar
+and one output per concern: `Determinized` (the determinized program, shown first), `Modes`
+(the inferred modes and the type), `Runs` (both programs' output distributions and statistics,
+from 10 000 runs), `Premises` (the theorems' premises, as the simulator checks them in those
+runs), `Steps` (one run, step by step), `Exact` (each finite model's exact values) and `Chains`
+(their Markov chains). The worker (`sim/src/playground/`) runs the simulator's core; the grammar
 (`determinize.tmLanguage.json`) colours the code before anything loads.
 
 The flake provides it as the playgrounds' built-in languages are provided:
@@ -263,15 +264,16 @@ The flake provides it as the playgrounds' built-in languages are provided:
 - `packages.<system>.playground`: the language package;
 - `packages.<system>.playgrounds`: a directory to serve at `/playgrounds/` with only this
   language;
-- `flakeModules.playground`: for a flake that imports `playgrounds.flakeModules.default`, it adds
+- `flakeModules.playgrounds`: for a flake that imports `playgrounds.flakeModules.default`, it adds
   the package, as `playgrounds.languages.<id>.enable` adds a built-in one;
-- `checks.<system>.playground-conformance`: the playgrounds' conformance kit on the package.
+- `checks.<system>.playground-conformance`: the playgrounds' conformance kit on the package;
+- `checks.<system>.playground-flake-module`: a site that imports both modules serves the package.
 
 ```nix
 {
   imports = [
     inputs.playgrounds.flakeModules.default
-    inputs.determinize.flakeModules.playground
+    inputs.determinize.flakeModules.playgrounds
   ];
 }
 ```
@@ -291,6 +293,6 @@ Without flake-parts, pass `inputs.determinize.packages.${system}.playground` to
 `npm run build:playground` in `sim/` builds the package's files into `sim/playground/dist/`, and
 `sim/test/playground.test.ts` checks that each example's run prints its `.expected` text
 (`UPDATE_PLAYGROUND=1 npm test` writes them). `./check.sh playground` and the simulator's workflow
-build the package with Nix and run the conformance kit on it. The worker speaks the playground
+build the package with Nix and run both checks. The worker speaks the playground
 protocol with a loop of its own (`rpc.ts`), so the bundle holds no code of the playgrounds
 repository. The anonymized archive leaves out `flake-modules/playground.nix` and its flake input.

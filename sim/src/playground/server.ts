@@ -2,7 +2,7 @@
 // editor's language features and the outputs of playground/source.json.
 import manifest from "../../playground/source.json" with { type: "json" };
 import { bindingAt, completion, diagnostics, hover, lines, signatureHelp } from "./language.ts";
-import { chains, determinized, exact, runs, steps } from "./outputs.ts";
+import { outputs, steps } from "./outputs.ts";
 import type { Position, Range } from "./rpc.ts";
 import { serve } from "./rpc.ts";
 
@@ -72,13 +72,7 @@ const handle = serve(
         return { changes: { [uri]: edits } };
       },
     },
-    produce: {
-      run: runs,
-      determinized,
-      steps: ({ document }) => steps(document),
-      exact,
-      chains,
-    },
+    produce: outputs,
     action: ({ document, action, args }) => {
       if (action !== "seed") throw new Error(`unknown action ${action}`);
       const seed = (args as { seed?: unknown } | undefined)?.seed;

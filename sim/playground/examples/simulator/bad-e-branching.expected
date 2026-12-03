@@ -1,4 +1,2 @@
-Lean rejects the modes written in the program. This is its counterexample: the draws marked [E] replaced by their means anyway, every other draw kept random.
-10 000 runs of each program; run i of both is at seed 1 + i, so that they share their G draws.
-Variance-reduction factor 2.0093: for the same accuracy of the mean, the determinized program needs about 0.4977 times as many runs.
-The premises of the theorems, as the check finds them in these runs:
+Counterexample: Lean rejects the modes; [E] draws replaced anyway.
+Variance-reduction factor 2.0093

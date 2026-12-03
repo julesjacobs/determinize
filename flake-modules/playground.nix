@@ -5,41 +5,50 @@
 #
 #   packages.playground              the package, built by the playgrounds' lib.mkLanguage
 #   packages.playgrounds             a directory to serve at /playgrounds/ with only this package
+#   flakeModules.playgrounds         for a flake that imports playgrounds' flakeModules.default:
+#                                    adds the package as `playgrounds.custom.determinize`, as
+#                                    the playgrounds' guide (§6) has a project export its language
 #   checks.playground-conformance    the playgrounds' conformance kit on the package
-#   flakeModules.playground          for a flake that imports playgrounds' flakeModules.default:
-#                                    adds the package, as its `languages.<id>.enable` adds a
-#                                    built-in language
+#   checks.playground-flake-module   a site that imports both modules serves the package
 #
 # A site that builds its playgrounds with flake-parts:
 #
 #   imports = [
 #     inputs.playgrounds.flakeModules.default
-#     inputs.determinize.flakeModules.playground
+#     inputs.determinize.flakeModules.playgrounds
 #   ];
 #
 # and without: inputs.playgrounds.lib.mkPlaygrounds { pkgs; packages = [
 # inputs.determinize.packages.${system}.playground ]; }. On a page:
 #
 #   <code-playground language="determinize">let x = uniform(0, 1) in x * x</code-playground>
-{ inputs, lib, ... }:
+{
+  inputs,
+  lib,
+  withSystem,
+  ...
+}:
 let
   inherit (inputs.playgrounds.lib) mkLanguage checkLanguage mkPlaygrounds;
   dir = ../sim/playground;
 in
 {
-  flake.flakeModules.playground =
-    { flake-parts-lib, ... }:
-    {
-      options.perSystem = flake-parts-lib.mkPerSystemOption (
-        { system, ... }:
-        {
-          config.playgrounds.custom.determinize = inputs.self.packages.${system}.playground;
-        }
-      );
-    };
+  # `withSystem` is this flake's, so the module reaches this flake's package from the site's.
+  flake.flakeModules.playgrounds = {
+    perSystem =
+      { system, ... }:
+      {
+        playgrounds.custom.determinize = withSystem system ({ config, ... }: config.packages.playground);
+      };
+  };
 
   perSystem =
-    { config, pkgs, ... }:
+    {
+      config,
+      pkgs,
+      system,
+      ...
+    }:
     let
       # The worker, the grammar and the examples, built as `npm run build:playground` builds them.
       workers = pkgs.stdenvNoCC.mkDerivation {
@@ -74,6 +83,34 @@ in
         inherit pkgs;
         packages = [ config.packages.playground ];
       };
+
+      checks.playground-flake-module =
+        let
+          site =
+            inputs.flake-parts.lib.mkFlake
+              {
+                inputs = {
+                  inherit (inputs) nixpkgs flake-parts;
+                  self = {
+                    outPath = ./.;
+                    inputs = { };
+                  };
+                };
+              }
+              {
+                systems = [ system ];
+                imports = [
+                  inputs.playgrounds.flakeModules.default
+                  inputs.self.flakeModules.playgrounds
+                ];
+                perSystem._module.args.pkgs = pkgs;
+              };
+        in
+        pkgs.runCommand "check-playground-flake-module" { nativeBuildInputs = [ pkgs.jq ]; } ''
+          sorted() { jq -S '.packages | sort_by(.id)' "$1/index.json"; }
+          diff <(sorted ${site.packages.${system}.playgrounds}) <(sorted ${config.packages.playgrounds})
+          touch $out
+        '';
 
       checks.playground-conformance = checkLanguage pkgs config.packages.playground {
         diagnostic.text = "let x = uniform(0, 1) in";

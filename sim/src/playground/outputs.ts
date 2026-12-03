@@ -1,9 +1,11 @@
-// The playground's outputs, each from the simulator's core: the runs of both programs (`run`),
-// the inferred modes and the determinized program (`determinized`), the steps of one run
-// (`steps`), the finite models' exact values (`exact`) and their chains (`chains`). Long work runs
-// in slices with a pause between them, so that a cancel ends it.
+// The playground's outputs, one concern each, from the simulator's core: the runs of both programs
+// (`run`) and the theorems' premises that they check (`premises`), the inferred modes (`modes`),
+// the determinized program (`determinized`), the steps of one run (`steps`), the finite models'
+// exact values (`exact`) and their chains (`chains`). Long work runs in slices with a pause
+// between them, so that a cancel ends it.
 import type { Analysis } from "../core/compiler/analyze.ts";
 import type { Expr } from "../core/compiler/ast.ts";
+import type { PrintedSpan } from "../core/compiler/pretty.ts";
 import { prettyExpr, prettyWithSpans } from "../core/compiler/pretty.ts";
 import { sourcePrettyWithSpans } from "../core/compiler/print.ts";
 import type { ChainData, ExactOutcome } from "../core/exact.ts";
@@ -39,6 +41,8 @@ const kinds = {
   verdicts: "application/vnd.playground.verdicts+json",
 };
 
+const subjects = ["Source", "Determinized"] as const;
+
 /** Ends work that the host cancelled; the loop answers the request as cancelled. */
 class Cancelled extends Error {}
 
@@ -55,25 +59,45 @@ const text = (data: string, id?: string): Item => ({
   ...(id ? { id } : {}),
 });
 
-function code(
-  document: Document,
-  printed: {
-    text: string;
-    spans: { start: number; end: number; expr: { from: number; to: number } }[];
-  },
-) {
+/** Nodes whose own text is only keywords around their parts: a binder, a branch or a match. */
+const containers = new Set(["Let", "Lam", "Rec", "If", "Case", "MatchList"]);
+
+/**
+ * A printed program as a code item whose mappings don't nest: the host marks every mapping that
+ * holds the pointer, so each piece of the text maps to the source of the smallest node it belongs
+ * to, as the simulator's determinized pane links them. The keywords of containers map to nothing,
+ * so that they don't mark the whole of their bodies.
+ */
+function code(document: Document, printed: { text: string; spans: PrintedSpan[] }) {
   const at = lines(document.text);
   const out = lines(printed.text);
-  const mappings = printed.spans
-    .filter(({ expr }) => expr.from < expr.to && expr.to <= document.text.length)
-    .map(({ start, end, expr }) => ({
-      from: out.range({ from: start, to: end }),
-      to: at.range(expr),
-    }));
+  // The spans come outermost first, so an inner node takes its text over from the outer ones.
+  const owner = new Array<PrintedSpan | null>(printed.text.length).fill(null);
+  for (const span of printed.spans) owner.fill(span, span.start, span.end);
+  const mappings = [];
+  for (let start = 0; start < owner.length; ) {
+    let end = start;
+    while (end < owner.length && owner[end] === owner[start]) end++;
+    const span = owner[start];
+    const { expr } = span ?? {};
+    if (
+      expr &&
+      !containers.has(expr.kind) &&
+      expr.from < expr.to &&
+      expr.to <= document.text.length
+    ) {
+      // The piece without the spaces and line breaks at its ends.
+      const piece = printed.text.slice(start, end);
+      const from = start + (piece.length - piece.trimStart().length);
+      const to = end - (piece.length - piece.trimEnd().length);
+      if (from < to) mappings.push({ from: out.range({ from, to }), to: at.range(expr) });
+    }
+    start = end;
+  }
   return { kind: kinds.code, data: { language: "determinize", text: printed.text, mappings } };
 }
 
-/** Why there is nothing to run: Lean's diagnostics. */
+/** Why there is nothing to show: Lean's diagnostics. */
 function rejected(document: Document, analysis: Analysis & { ok: false }): Produced {
   const at = lines(document.text);
   const diagnostics = analysis.diagnostics.map((d) => ({
@@ -81,27 +105,29 @@ function rejected(document: Document, analysis: Analysis & { ok: false }): Produ
     severity: 1,
     message: d.message,
   }));
-  const why =
-    analysis.stage === null
-      ? "The simulator failed on the program."
-      : `Lean's front end rejects the program at ${analysis.stage === "parse" ? "parsing" : analysis.stage}.`;
-  return { status: "error", items: [text(why), { kind: kinds.diagnostics, data: diagnostics }] };
+  return { status: "error", items: [{ kind: kinds.diagnostics, data: diagnostics }] };
 }
 
-const counterexampleNote =
-  "Lean rejects the modes written in the program. This is its counterexample: the draws marked [E] replaced by their means anyway, every other draw kept random.";
+/** What a program that Lean rejects only for its written modes shows instead. */
+const counterexampleNote = "Counterexample: Lean rejects the modes; [E] draws replaced anyway.";
 
+/** The source with the modes that inference assigns, and its type. */
+export function modes({ document }: ProduceContext): Produced {
+  const analysis = analysisOf(document.text);
+  if (!analysis.ok) return rejected(document, analysis);
+  return {
+    status: "ok",
+    items: [code(document, prettyWithSpans(analysis.annotated)), text(`Type ${analysis.type}`)],
+  };
+}
+
+/** The determinized program: every E draw replaced by its mean. */
 export function determinized({ document }: ProduceContext): Produced {
   const analysis = analysisOf(document.text);
   if (analysis.ok) {
     return {
       status: "ok",
-      items: [
-        text(`The source with the modes that inference assigns; its type is ${analysis.type}.`),
-        code(document, prettyWithSpans(analysis.annotated)),
-        text("Determinized: every E draw replaced by its mean."),
-        code(document, sourcePrettyWithSpans(analysis.program.determinized)),
-      ],
+      items: [code(document, sourcePrettyWithSpans(analysis.program.determinized))],
     };
   }
   if (analysis.counterexample) {
@@ -143,33 +169,46 @@ function valueCounts(outcomes: RunOutcome[]) {
   return counts;
 }
 
+/** The runs of both programs, for the last few texts: `run` and `premises` share them. */
+const runsCache = new Map<string, { outcomes: [RunOutcome[], RunOutcome[]] } | null>();
+
+async function sampled(analysis: Analysis, key: string, signal: AbortSignal) {
+  if (runsCache.has(key)) return runsCache.get(key) ?? null;
+  const runner = runnerOf(analysis);
+  let result: { outcomes: [RunOutcome[], RunOutcome[]] } | null = null;
+  if (runner) {
+    const outcomes: [RunOutcome[], RunOutcome[]] = [[], []];
+    let deadline = Date.now() + sliceMs;
+    for (let index = 0; index < runCount; index++) {
+      const run = runIndex(runner, seed, index);
+      outcomes[0].push(run.source);
+      outcomes[1].push(run.determinized);
+      if (Date.now() >= deadline) {
+        await pause(signal);
+        deadline = Date.now() + sliceMs;
+      }
+    }
+    result = { outcomes };
+  }
+  runsCache.set(key, result);
+  if (runsCache.size > 2) runsCache.delete(runsCache.keys().next().value as string);
+  return result;
+}
+
+/** `runCount` runs of both programs, run i of both at seed 1 + i, so that they share their G
+ * draws: the output distributions and their statistics. */
 export async function runs({ document, signal }: ProduceContext): Promise<Produced> {
   const analysis = analysisOf(document.text);
-  const runner = runnerOf(analysis);
-  if (!runner) return rejected(document, analysis as Analysis & { ok: false });
-  const outcomes: [RunOutcome[], RunOutcome[]] = [[], []];
-  let deadline = Date.now() + sliceMs;
-  for (let index = 0; index < runCount; index++) {
-    const run = runIndex(runner, seed, index);
-    outcomes[0].push(run.source);
-    outcomes[1].push(run.determinized);
-    if (Date.now() >= deadline) {
-      await pause(signal);
-      deadline = Date.now() + sliceMs;
-    }
-  }
+  const result = await sampled(analysis, document.text, signal);
+  if (!result) return rejected(document, analysis as Analysis & { ok: false });
+  const { outcomes } = result;
   const all = outcomes.map((o) => runsOf(o));
   const summaries: [Summary, Summary] = [addRuns(noRuns, all[0]), addRuns(noRuns, all[1])];
   const stats = summaries.map(statsOf);
   const items: Item[] = [];
   if (!analysis.ok) items.push(text(counterexampleNote));
-  items.push(
-    text(
-      `${thin(runCount)} runs of each program; run i of both is at seed ${seed} + i, so that they share their G draws.`,
-    ),
-  );
   const histogram = histogramSvg(
-    ["Source", "Determinized"].map((label, i) => ({
+    subjects.map((label, i) => ({
       label,
       values: all[i].values,
       mean: stats[i].mean,
@@ -178,12 +217,11 @@ export async function runs({ document, signal }: ProduceContext): Promise<Produc
   );
   if (histogram) {
     items.push({ kind: "image/svg+xml", data: histogram.svg });
-    if (histogram.outside > 0) {
-      const values = histogram.outside === 1 ? "returned value lies" : "returned values lie";
-      items.push(text(`${thin(histogram.outside)} ${values} outside the axis.`));
-    }
+    const { outside } = histogram;
+    if (outside > 0)
+      items.push(text(`${thin(outside)} run${outside === 1 ? "" : "s"} outside the axis`));
   }
-  for (const [i, label] of ["Source", "Determinized"].entries()) {
+  for (const [i, label] of subjects.entries()) {
     const counts = valueCounts(outcomes[i]);
     if (counts.size === 0) continue;
     const rows = [...counts].sort((a, b) => b[1] - a[1]).slice(0, 10);
@@ -193,34 +231,41 @@ export async function runs({ document, signal }: ProduceContext): Promise<Produc
   const ratio = varianceRatio(stats[0], stats[1]);
   items.push(
     text(
-      Number.isFinite(ratio.value) && ratio.value > 0
-        ? `Variance-reduction factor ${formatNumber(ratio.value)}: for the same accuracy of the mean, the determinized program needs about ${formatNumber(1 / ratio.value)} times as many runs.`
+      // No factor at all (NaN) has a reason; an infinite one doesn't need it.
+      !Number.isNaN(ratio.value)
+        ? `Variance-reduction factor ${formatNumber(ratio.value)}`
         : ratio.explanation,
     ),
   );
-  const verdict = premiseVerdict(analysis, summaries[0], seed);
-  const premises = [
+  return { status: "ok", items };
+}
+
+/** The theorems' premises, as the simulator's check finds them in the runs of `run`. */
+export async function premises({ document, signal }: ProduceContext): Promise<Produced> {
+  const analysis = analysisOf(document.text);
+  const result = await sampled(analysis, document.text, signal);
+  const summary = result ? addRuns(noRuns, runsOf(result.outcomes[0])) : noRuns;
+  const verdict = premiseVerdict(analysis, summary, seed);
+  const checked = [
     ["Typed at float[E]", verdict.type],
     ["Domain-safe", verdict.safe],
     ["Returns with positive probability", verdict.returns],
   ] as const;
-  items.push(text("The premises of the theorems, as the check finds them in these runs:"), {
-    kind: kinds.verdicts,
-    data: premises
-      .filter(([, premise]) => premise.status !== "unchecked")
-      .map(([name, premise]) => ({
-        name,
-        ok: premise.status === "holds",
-        message: `${premise.status === "open" ? "open: " : ""}${premise.text}${premise.detail ? ` (${premise.detail})` : ""}`,
-      })),
-  });
-  return { status: "ok", items };
+  const data = checked
+    .filter(([, premise]) => premise.status !== "unchecked")
+    .map(([name, premise]) => {
+      const message = `${premise.status === "open" ? "open: " : ""}${premise.text}${premise.detail ? ` (${premise.detail})` : ""}`;
+      // A bare "holds" repeats the check mark.
+      return { name, ok: premise.status === "holds", ...(message === "holds" ? {} : { message }) };
+    });
+  // A program that Lean rejects does not run: only the type premise is checked, and it fails.
+  return { status: result ? "ok" : "error", items: [{ kind: kinds.verdicts, data }] };
 }
 
-/** The value a run ended with, in words. */
+/** How a run ended. */
 function ended(outcome: RunOutcome) {
   if (outcome.kind === "returned") return `returns ${roundedText(outcome.display)}`;
-  if (outcome.kind === "rejected") return "is rejected by observe";
+  if (outcome.kind === "rejected") return "rejected by observe";
   return `fails: ${outcome.message}`;
 }
 
@@ -268,17 +313,13 @@ export function steps(document: Document, at = seed): Produced {
   if (!analysis.ok && !analysis.counterexample) return rejected(document, analysis);
   const trace = runCoupling(document.text, at);
   const positions = lines(document.text);
-  const items: Item[] = [
-    text(
-      `One run at seed ${at}: each step of the source and, where it differs, of the determinized program. Both make the same G draws.${trace.counterexample ? ` ${counterexampleNote}` : ""}`,
-    ),
-  ];
+  const items: Item[] = trace.counterexample ? [text(counterexampleNote)] : [];
   const frames = trace.frames.slice(0, shownSteps);
   frames.forEach((frame, k) => {
     const facts = stepFacts(k === 0 ? null : trace.frames[k - 1], frame);
     const notes = [`step ${frame.step}`];
-    if (facts.gDraw) notes.push(`G draw ${drawn(facts.gDraw)}, in both`);
-    if (facts.eDraw) notes.push(`E draw ${drawn(facts.eDraw)}, in the source only`);
+    if (facts.gDraw) notes.push(`G draw ${drawn(facts.gDraw)}`);
+    if (facts.eDraw) notes.push(`E draw ${drawn(facts.eDraw)}, source only`);
     if (facts.mean) notes.push(`${roundedText(facts.mean.call)} = ${printed(facts.mean.value)}`);
     const source = printed(frame.original);
     const det = printed(frame.determinized);
@@ -295,10 +336,10 @@ export function steps(document: Document, at = seed): Produced {
   const more = trace.frames.length - frames.length;
   const outcome = outcomesOf(trace);
   const end = trace.stopped
-    ? `The run stops after ${trace.frames.length - 1} steps, at the step table's limit.`
-    : `The source ${ended(outcome.source)}; the determinized program ${ended(outcome.determinized)}.`;
+    ? `Stopped after ${trace.frames.length - 1} steps, the step table's limit`
+    : `Source ${ended(outcome.source)}; determinized ${ended(outcome.determinized)}`;
   items.push({
-    ...text(`${more > 0 ? `${more} more steps. ` : ""}${end}`, "end"),
+    ...text(`${more > 0 ? `${more} more steps. ` : ""}${end}; seed ${at}`, "end"),
     actions: [{ id: "seed", title: "Another run", args: { seed: at + 1 } }],
   });
   return { status: trace.ok ? "ok" : "error", items };
@@ -351,17 +392,11 @@ async function exactOf(analysis: Analysis & { ok: true }, key: string, signal: A
 const exactNumber = (q: { fraction: string; value: number } | null) =>
   q ? (q.fraction.includes("/") ? `${q.fraction} ≈ ${formatNumber(q.value)}` : q.fraction) : "–";
 
-const subjects = ["Source", "Determinized"] as const;
-
 export async function exact({ document, signal }: ProduceContext): Promise<Produced> {
   const analysis = analysisOf(document.text);
   if (!analysis.ok) return rejected(document, analysis);
   const outcomes = await exactOf(analysis, document.text, signal);
-  const items: Item[] = [
-    text(
-      "Exact values from each program's finite model, as Lean's CLI computes them in its additive mode.",
-    ),
-  ];
+  const items: Item[] = [];
   if (outcomes.some((o) => o.kind === "finite")) {
     const row = (label: string, f: (o: ExactOutcome & { kind: "finite" }) => string) => [
       label,
@@ -381,11 +416,10 @@ export async function exact({ document, signal }: ProduceContext): Promise<Produ
     });
   }
   const reasons = outcomes.map((o) => reasonText(o, document.text));
-  if (reasons[0] !== null && reasons[0] === reasons[1])
-    items.push(text(`Neither program has exact values. ${reasons[0]}`));
+  if (reasons[0] !== null && reasons[0] === reasons[1]) items.push(text(reasons[0]));
   else {
     for (const [i, label] of subjects.entries()) {
-      if (reasons[i] !== null) items.push(text(`${label}: no exact values. ${reasons[i]}`));
+      if (reasons[i] !== null) items.push(text(`${label}: ${reasons[i]}`));
     }
   }
   const [s, d] = outcomes;
@@ -397,9 +431,7 @@ export async function exact({ document, signal }: ProduceContext): Promise<Produ
     d.variance.value > 0
   ) {
     items.push(
-      text(
-        `Variance-reduction factor ${formatNumber(s.variance.value / d.variance.value)}, exactly.`,
-      ),
+      text(`Variance-reduction factor ${formatNumber(s.variance.value / d.variance.value)}`),
     );
   }
   return { status: "ok", items };
@@ -425,13 +457,11 @@ function graphOf(document: Document, chain: ChainData & { kind: "chain" }) {
   });
   const edgeLabel = (e: { probability: string; reward: string }) =>
     e.reward === "0" ? e.probability : `${e.probability}, +${e.reward}`;
-  // A step back to the same node is part of the node's label: the host draws no loops.
-  for (const e of chain.edges) {
-    if (e.from === e.to) nodes[e.from].label += `, again with ${edgeLabel(e)}`;
-  }
-  const edges = chain.edges
-    .filter((e) => e.from !== e.to)
-    .map((e) => ({ from: `n${e.from}`, to: `n${e.to}`, label: edgeLabel(e) }));
+  const edges = chain.edges.map((e) => ({
+    from: `n${e.from}`,
+    to: `n${e.to}`,
+    label: edgeLabel(e),
+  }));
   return { kind: kinds.graph, data: { nodes, edges, layout: "layered" } };
 }
 
@@ -439,26 +469,33 @@ export async function chains({ document, signal }: ProduceContext): Promise<Prod
   const analysis = analysisOf(document.text);
   if (!analysis.ok) return rejected(document, analysis);
   const outcomes = await exactOf(analysis, document.text, signal);
+  const reasons = outcomes.map((o) => reasonText(o, document.text));
+  if (reasons[0] !== null && reasons[0] === reasons[1]) {
+    return { status: "ok", items: [text(reasons[0])] };
+  }
   const items: Item[] = [];
   for (const [i, label] of subjects.entries()) {
     const o = outcomes[i];
     const chain = o.kind === "finite" || o.kind === "too many" ? o.chain : null;
     if (chain?.kind === "chain") {
-      const entry =
-        chain.entry === "0" ? "" : ` Its runs add ${chain.entry} on the way to the first node.`;
-      items.push(
-        text(`${label}: its finite model's chain, steps of probability 1 contracted.${entry}`),
-        graphOf(document, chain),
-      );
+      const entry = chain.entry === "0" ? "" : `, +${chain.entry} before the first node`;
+      items.push(text(`${label}${entry}`), graphOf(document, chain));
     } else if (chain) {
-      items.push(
-        text(
-          `${label}: a chain of ${chain.nodes} nodes and ${chain.edges} edges, more than are drawn.`,
-        ),
-      );
+      items.push(text(`${label}: ${chain.nodes} nodes, ${chain.edges} edges, too many to draw`));
     } else {
-      items.push(text(`${label}: no chain. ${reasonText(o, document.text)}`));
+      items.push(text(`${label}: ${reasons[i]}`));
     }
   }
   return { status: "ok", items };
 }
+
+/** Each output of playground/source.json, by id. */
+export const outputs: Record<string, (context: ProduceContext) => Produced | Promise<Produced>> = {
+  run: runs,
+  premises,
+  modes,
+  determinized,
+  steps: ({ document }) => steps(document),
+  exact,
+  chains,
+};

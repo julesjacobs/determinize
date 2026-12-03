@@ -86,12 +86,14 @@ for area in "${areas[@]}"; do
       ;;
     playground)
       # The language package for github.com/flgrubm/playgrounds, built and checked by its
-      # conformance kit (flake-modules/playground.nix); this area needs Nix.
+      # conformance kit, and the flake module that adds it to a site (flake-modules/playground.nix);
+      # this area needs Nix.
       if ! command -v nix >/dev/null; then fail=1; report playground "FAILED: needs Nix"; continue; fi
       system="$(nix eval --raw --impure --expr builtins.currentSystem)"
-      out="$(nix build --no-link -L ".#checks.$system.playground-conformance" 2>&1)"
-      if [[ $? -eq 0 ]]; then report playground "conformance kit OK"
-      else fail=1; report playground "conformance kit FAILED" "$(grep -E '^(FAIL|error)' <<<"$out" | tail_of)"; fi
+      out="$(nix build --no-link -L ".#checks.$system.playground-conformance" \
+        ".#checks.$system.playground-flake-module" 2>&1)"
+      if [[ $? -eq 0 ]]; then report playground "conformance kit and flake module OK"
+      else fail=1; report playground "conformance kit or flake module FAILED" "$(grep -E '^(FAIL|error)' <<<"$out" | tail_of)"; fi
       ;;
     site)
       # The site's scripts and CSS, its quotes of the theorems, then the site as pages.yml

@@ -1,6 +1,5 @@
 // The runs' outputs as an SVG image: one histogram per program on one axis and one scale, a dashed
-// line at each mean. An image item can't read the page's colours, so it follows the reader's
-// colour scheme.
+// line at each mean, in the page's colours.
 import { formatNumber } from "../core/format.ts";
 
 export interface Series {
@@ -94,13 +93,14 @@ export function histogramSvg(series: Series[]): { svg: string; outside: number }
       `<text class="muted" text-anchor="middle" x="${tx}" y="${baseline + 12}">${formatNumber(Number(t.toPrecision(12)))}</text>`,
     );
   }
+  // The page's colours, which the host puts in for each var(--pg-…); the fallbacks are its
+  // default light theme's, for a viewer that has none.
   const style = [
-    "text{font:12px system-ui,sans-serif}",
-    ".label{fill:#1f2328;font-weight:600}.muted{fill:#59636e}",
-    ".axis{stroke:#afb8c1}.bar-0{fill:#8c959f}.bar-1{fill:#bf8700}",
-    ".mean{stroke:#1f2328;stroke-dasharray:4 3}",
-    "@media (prefers-color-scheme:dark){.label{fill:#e6edf3}.muted{fill:#9198a1}",
-    ".axis{stroke:#3d444d}.bar-0{fill:#6e7681}.bar-1{fill:#d29922}.mean{stroke:#e6edf3}}",
+    "text{font:12px var(--pg-font, system-ui, sans-serif)}",
+    ".label{fill:var(--pg-fg, #1f2328);font-weight:600}.muted{fill:var(--pg-muted, #59636e)}",
+    ".axis{stroke:var(--pg-border, #d1d9e0)}",
+    ".bar-0{fill:var(--pg-muted, #59636e);fill-opacity:0.7}.bar-1{fill:var(--pg-accent, #0969da)}",
+    ".mean{stroke:var(--pg-fg, #1f2328);stroke-dasharray:4 3}",
   ].join("");
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" role="img"><style>${style}</style>${parts.join("")}</svg>`;
   return { svg, outside };
