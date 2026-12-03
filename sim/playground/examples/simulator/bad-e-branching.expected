@@ -1,2 +1,7 @@
 Counterexample: Lean rejects the modes; [E] draws replaced anyway.
+let x = mean_uniform(0, 1) in
+let y = uniform[G](0, 1) in
+if x < 0.5 then x + y else x + -y
+Counterexample: Lean rejects the modes; [E] draws replaced anyway.
+Counterexample: Lean rejects the modes; [E] draws replaced anyway.
 Variance-reduction factor 2.0093

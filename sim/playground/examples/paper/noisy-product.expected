@@ -1,1 +1,4 @@
+let x = uniform[G](0, 1) in
+let y = mean_gauss(x, 1) in
+x * y
 Variance-reduction factor 4.7939

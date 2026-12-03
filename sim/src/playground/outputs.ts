@@ -1,7 +1,8 @@
-// The playground's outputs, one concern each, from the simulator's core: the runs of both programs
-// (`run`) and the theorems' premises that they check (`premises`), the inferred modes (`modes`),
-// the determinized program (`determinized`), the steps of one run (`steps`), the finite models'
-// exact values (`exact`) and their chains (`chains`). Long work runs in slices with a pause
+// The playground's outputs, one concern each, from the simulator's core: the determinized program
+// (`determinized`), the inferred modes (`modes`), the runs of both programs as distributions
+// (`histogram`) and statistics (`statistics`) and the theorems' premises they check
+// (`premises`), the steps of one run (`steps`), the finite models' exact values (`exact`) and each
+// program's chain (`source-chain`, `determinized-chain`). Long work runs in slices with a pause
 // between them, so that a cancel ends it.
 import type { Analysis } from "../core/compiler/analyze.ts";
 import type { Expr } from "../core/compiler/ast.ts";
@@ -27,7 +28,8 @@ import { histogramSvg } from "./histogram.ts";
 import { analysisOf, lines } from "./language.ts";
 import type { Document, Item, ProduceContext, Produced } from "./rpc.ts";
 
-/** The runs of each program that `run` makes, at seed 1, as the simulator's first batches. */
+/** The runs of each program that the outputs of the runs make, at seed 1, as the simulator's first
+ * batches. */
 export const runCount = 10000;
 const seed = 1;
 /** The steps of one run that `steps` shows. */
@@ -169,7 +171,7 @@ function valueCounts(outcomes: RunOutcome[]) {
   return counts;
 }
 
-/** The runs of both programs, for the last few texts: `run` and `premises` share them. */
+/** The runs of both programs, for the last few texts: the outputs of the runs share them. */
 const runsCache = new Map<string, { outcomes: [RunOutcome[], RunOutcome[]] } | null>();
 
 async function sampled(analysis: Analysis, key: string, signal: AbortSignal) {
@@ -196,56 +198,79 @@ async function sampled(analysis: Analysis, key: string, signal: AbortSignal) {
 }
 
 /** `runCount` runs of both programs, run i of both at seed 1 + i, so that they share their G
- * draws: the output distributions and their statistics. */
-export async function runs({ document, signal }: ProduceContext): Promise<Produced> {
+ * draws, with what `histogram`, `statistics` and `premises` show of them; or why there are none. */
+async function measured({ document, signal }: ProduceContext) {
   const analysis = analysisOf(document.text);
   const result = await sampled(analysis, document.text, signal);
-  if (!result) return rejected(document, analysis as Analysis & { ok: false });
+  if (!result) {
+    return {
+      ran: false,
+      rejected: rejected(document, analysis as Analysis & { ok: false }),
+    } as const;
+  }
   const { outcomes } = result;
   const all = outcomes.map((o) => runsOf(o));
   const summaries: [Summary, Summary] = [addRuns(noRuns, all[0]), addRuns(noRuns, all[1])];
   const stats = summaries.map(statsOf);
-  const items: Item[] = [];
-  if (!analysis.ok) items.push(text(counterexampleNote));
-  const histogram = histogramSvg(
+  // A counterexample runs: it says so first.
+  const note = analysis.ok ? [] : [text(counterexampleNote)];
+  return { ran: true, analysis, outcomes, all, summaries, stats, note } as const;
+}
+
+/** Both programs' output distributions on one axis, or the values that aren't numbers. */
+export async function histogram(context: ProduceContext): Promise<Produced> {
+  const m = await measured(context);
+  if (!m.ran) return m.rejected;
+  const items: Item[] = [...m.note];
+  const drawn = histogramSvg(
     subjects.map((label, i) => ({
       label,
-      values: all[i].values,
-      mean: stats[i].mean,
-      variance: stats[i].variance,
+      values: m.all[i].values,
+      mean: m.stats[i].mean,
+      variance: m.stats[i].variance,
     })),
   );
-  if (histogram) {
-    items.push({ kind: "image/svg+xml", data: histogram.svg });
-    const { outside } = histogram;
+  if (drawn) {
+    items.push({ kind: "image/svg+xml", data: drawn.svg });
+    const { outside } = drawn;
     if (outside > 0)
       items.push(text(`${thin(outside)} run${outside === 1 ? "" : "s"} outside the axis`));
   }
   for (const [i, label] of subjects.entries()) {
-    const counts = valueCounts(outcomes[i]);
+    const counts = valueCounts(m.outcomes[i]);
     if (counts.size === 0) continue;
     const rows = [...counts].sort((a, b) => b[1] - a[1]).slice(0, 10);
     items.push({ kind: kinds.table, data: { columns: [`${label} returned`, "Runs"], rows } });
   }
-  items.push(runsTable(summaries));
-  const ratio = varianceRatio(stats[0], stats[1]);
-  items.push(
-    text(
-      // No factor at all (NaN) has a reason; an infinite one doesn't need it.
-      !Number.isNaN(ratio.value)
-        ? `Variance-reduction factor ${formatNumber(ratio.value)}`
-        : ratio.explanation,
-    ),
-  );
   return { status: "ok", items };
 }
 
-/** The theorems' premises, as the simulator's check finds them in the runs of `run`. */
-export async function premises({ document, signal }: ProduceContext): Promise<Produced> {
-  const analysis = analysisOf(document.text);
-  const result = await sampled(analysis, document.text, signal);
-  const summary = result ? addRuns(noRuns, runsOf(result.outcomes[0])) : noRuns;
-  const verdict = premiseVerdict(analysis, summary, seed);
+/** Both programs' mean, its 95 % interval, variance and returned runs, and the
+ * variance-reduction factor. */
+export async function statistics(context: ProduceContext): Promise<Produced> {
+  const m = await measured(context);
+  if (!m.ran) return m.rejected;
+  const ratio = varianceRatio(m.stats[0], m.stats[1]);
+  return {
+    status: "ok",
+    items: [
+      ...m.note,
+      runsTable(m.summaries),
+      text(
+        // No factor at all (NaN) has a reason; an infinite one doesn't need it.
+        !Number.isNaN(ratio.value)
+          ? `Variance-reduction factor ${formatNumber(ratio.value)}`
+          : ratio.explanation,
+      ),
+    ],
+  };
+}
+
+/** The theorems' premises, as the simulator's check finds them in the runs. */
+export async function premises(context: ProduceContext): Promise<Produced> {
+  const m = await measured(context);
+  if (!m.ran) return m.rejected;
+  const verdict = premiseVerdict(m.analysis, m.summaries[0], seed);
   const checked = [
     ["Typed at float[E]", verdict.type],
     ["Domain-safe", verdict.safe],
@@ -258,8 +283,7 @@ export async function premises({ document, signal }: ProduceContext): Promise<Pr
       // A bare "holds" repeats the check mark.
       return { name, ok: premise.status === "holds", ...(message === "holds" ? {} : { message }) };
     });
-  // A program that Lean rejects does not run: only the type premise is checked, and it fails.
-  return { status: result ? "ok" : "error", items: [{ kind: kinds.verdicts, data }] };
+  return { status: "ok", items: [{ kind: kinds.verdicts, data }] };
 }
 
 /** How a run ended. */
@@ -372,7 +396,7 @@ async function explored(
   }
 }
 
-/** Both programs' outcomes, for the last few texts: `exact` and `chains` share them. */
+/** Both programs' outcomes, for the last few texts: `exact` and the chains share them. */
 const exactCache = new Map<string, [ExactOutcome, ExactOutcome]>();
 
 async function exactOf(analysis: Analysis & { ok: true }, key: string, signal: AbortSignal) {
@@ -465,37 +489,33 @@ function graphOf(document: Document, chain: ChainData & { kind: "chain" }) {
   return { kind: kinds.graph, data: { nodes, edges, layout: "layered" } };
 }
 
-export async function chains({ document, signal }: ProduceContext): Promise<Produced> {
+/** One program's finite model as its Markov chain, probability-1 steps contracted; or why it
+ * has none. */
+async function chain(context: ProduceContext, subject: 0 | 1): Promise<Produced> {
+  const { document, signal } = context;
   const analysis = analysisOf(document.text);
   if (!analysis.ok) return rejected(document, analysis);
-  const outcomes = await exactOf(analysis, document.text, signal);
-  const reasons = outcomes.map((o) => reasonText(o, document.text));
-  if (reasons[0] !== null && reasons[0] === reasons[1]) {
-    return { status: "ok", items: [text(reasons[0])] };
+  const o = (await exactOf(analysis, document.text, signal))[subject];
+  const data = o.kind === "finite" || o.kind === "too many" ? o.chain : null;
+  if (data?.kind === "chain") {
+    const entry = data.entry === "0" ? [] : [text(`+${data.entry} before the first node`)];
+    return { status: "ok", items: [...entry, graphOf(document, data)] };
   }
-  const items: Item[] = [];
-  for (const [i, label] of subjects.entries()) {
-    const o = outcomes[i];
-    const chain = o.kind === "finite" || o.kind === "too many" ? o.chain : null;
-    if (chain?.kind === "chain") {
-      const entry = chain.entry === "0" ? "" : `, +${chain.entry} before the first node`;
-      items.push(text(`${label}${entry}`), graphOf(document, chain));
-    } else if (chain) {
-      items.push(text(`${label}: ${chain.nodes} nodes, ${chain.edges} edges, too many to draw`));
-    } else {
-      items.push(text(`${label}: ${reasons[i]}`));
-    }
-  }
-  return { status: "ok", items };
+  const why = data
+    ? `${data.nodes} nodes, ${data.edges} edges, too many to draw`
+    : (reasonText(o, document.text) ?? "");
+  return { status: "ok", items: [text(why)] };
 }
 
 /** Each output of playground/source.json, by id. */
 export const outputs: Record<string, (context: ProduceContext) => Produced | Promise<Produced>> = {
-  run: runs,
-  premises,
-  modes,
   determinized,
+  modes,
+  histogram,
+  statistics,
+  premises,
   steps: ({ document }) => steps(document),
   exact,
-  chains,
+  "source-chain": (context) => chain(context, 0),
+  "determinized-chain": (context) => chain(context, 1),
 };

@@ -1,5 +1,5 @@
-// The playground's language package: each example's run prints its expected text (with
-// UPDATE_PLAYGROUND=1, the test writes it), the examples come from the gallery, and the worker
+// The playground's language package: each example's Run, every output that runs on Run in order,
+// prints its expected text (with UPDATE_PLAYGROUND=1, the test writes it), the examples come from the gallery, and the worker
 // answers the protocol and the editor's requests. The conformance kit of
 // github.com/flgrubm/playgrounds checks the built package too (checks.playground-conformance).
 import assert from "node:assert/strict";
@@ -8,8 +8,14 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import manifest from "../playground/source.json" with { type: "json" };
 import { examples } from "../src/core/examples.ts";
-import { bindingAt, completion, hover, signatureHelp } from "../src/playground/language.ts";
-import { determinized, outputs, runs } from "../src/playground/outputs.ts";
+import {
+  bindingAt,
+  completion,
+  hover,
+  inlayHints,
+  signatureHelp,
+} from "../src/playground/language.ts";
+import { determinized, outputs } from "../src/playground/outputs.ts";
 import type { Item, ProduceContext } from "../src/playground/rpc.ts";
 import { serve } from "../src/playground/rpc.ts";
 
@@ -44,14 +50,19 @@ const sourceOf = (path: string) => {
 
 for (const example of manifest.examples) {
   test(`playground: ${example.name} prints its expected text`, async () => {
-    const result = await runs(context(sourceOf(example.path)));
-    assert.equal(result.status, "status" in example ? example.status : "ok");
+    const ctx = context(sourceOf(example.path));
+    let text = "";
+    for (const output of manifest.outputs.filter((o) => o.triggers.includes("run"))) {
+      const result = await outputs[output.id](ctx);
+      assert.equal(result.status, "status" in example ? example.status : "ok", output.id);
+      text += printed(result.items ?? []);
+    }
     const path = join(playground, example.expected);
     if (process.env.UPDATE_PLAYGROUND) {
       mkdirSync(dirname(path), { recursive: true });
-      writeFileSync(path, printed(result.items ?? []));
+      writeFileSync(path, text);
     }
-    assert.equal(printed(result.items ?? []), readFileSync(path, "utf8"));
+    assert.equal(text, readFileSync(path, "utf8"));
   });
 }
 
@@ -105,6 +116,26 @@ test("playground: the determinized program maps back to the source", () => {
     end: { line: 1, character: 22 },
   });
   assert.equal(at(1, 0).length, 0);
+});
+
+test("playground: inlay hints give the inferred modes the program doesn't write", () => {
+  const labels = (text: string) =>
+    inlayHints(text).map((h) => `${h.position.line}:${h.position.character} ${h.label}`);
+  assert.deepEqual(labels("let x = uniform(0, 1) in\nlet y = gaussian(x, 1) in\nx * y"), [
+    "0:15 [G]",
+    "1:16 [E]",
+  ]);
+  assert.deepEqual(labels("let x = uniform[G](0, 1) in\n(gaussian (x, 1))"), ["1:9 [E]"]);
+  assert.deepEqual(labels("let x = uniform(0, 1) in"), []);
+});
+
+test("playground: a program that Lean rejects makes every change output answer an error", async () => {
+  const ctx = context("let x = uniform(0, 1) in");
+  for (const output of manifest.outputs.filter((o) => o.triggers.includes("change"))) {
+    const result = await outputs[output.id](ctx);
+    assert.equal(result.status, "error", output.id);
+    assert.ok((result.items ?? []).length > 0, output.id);
+  }
 });
 
 test("playground: hover gives types and modes", () => {

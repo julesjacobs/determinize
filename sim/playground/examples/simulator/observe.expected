@@ -1,1 +1,5 @@
+let x = uniform[G](0, 1) in
+let y = mean_uniform(0, x) in
+let _ = observe(x < 0.8) in
+x + y
 Variance-reduction factor 1.1562

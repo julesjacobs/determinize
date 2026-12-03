@@ -349,3 +349,60 @@ export function bindingAt(text: string, position: Position) {
   const inside = (span: Span) => span.from <= offset && offset <= span.to;
   return bindings(text).find((b) => inside(b.binder) || b.uses.some(inside)) ?? null;
 }
+
+/** The kinds of sample sites: the draws that have a mode. */
+const siteKinds = new Set([
+  "Uniform",
+  "Gauss",
+  "Exponential",
+  "Gamma",
+  "Beta",
+  "Flip",
+  "Bernoulli",
+  "Poisson",
+  "Discrete",
+  "DiscreteWeights",
+  "DiscreteList",
+]);
+
+/** `expr` and its subexpressions, in source order. */
+function* nodes(expr: Expr): Generator<Expr> {
+  yield expr;
+  for (const child of children(expr)) yield* nodes(child);
+}
+
+/**
+ * The modes that inference gives the draws whose modes the program doesn't write: one hint,
+ * `[E]` or `[G]`, right after each such draw's name, where the annotated program writes it.
+ * None for a program that Lean's front end rejects, whose diagnostics say why.
+ */
+export function inlayHints(text: string, range?: Range) {
+  const analysis = analysisOf(text);
+  if (!analysis.ok) return [];
+  const at = lines(text);
+  const span = (e: Span) => `${e.from}:${e.to}`;
+  const inferred = new Map<string, string>();
+  for (const node of nodes(analysis.annotated)) {
+    if (siteKinds.has(node.kind) && "mode" in node && node.mode)
+      inferred.set(span(node), node.mode);
+  }
+  const from = range ? at.offset(range.start) : 0;
+  const to = range ? at.offset(range.end) : text.length;
+  const hints = [];
+  for (const node of nodes(analysis.ast)) {
+    if (!siteKinds.has(node.kind) || !("mode" in node) || node.mode !== null) continue;
+    const mode = inferred.get(span(node));
+    // The name, past any parentheses that the node's span takes in.
+    const name = /[a-z_]+/.exec(text.slice(node.from, node.to));
+    if (!mode || !name) continue;
+    const offset = node.from + name.index + name[0].length;
+    if (offset < from || offset > to) continue;
+    hints.push({
+      position: at.position(offset),
+      label: `[${mode}]`,
+      paddingLeft: false,
+      paddingRight: false,
+    });
+  }
+  return hints;
+}
