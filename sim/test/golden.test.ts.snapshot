@@ -224,19 +224,19 @@ seed 1: counterexample, 5 frames
   final source: 0.9836278587203701 * 0.23133491033474096
   final determinized: 0.5 * 0.5
   outcome: 0.22754746249983007 | 0.25
-  frames: sha256 dc24466c5a5ea44bc882679278608394753c2e2177e86fed473be95c402ee204
+  frames: sha256 fb7eb8349b778c38c25350b29979be1edbece8658aabec98a8909e4e9a81fc4b
 seed 2: counterexample, 5 frames
   checks: OK ×4, FAIL
   final source: 0.11273747692122227 * 0.10361357749166022
   final determinized: 0.5 * 0.5
   outcome: 0.01168113330119132 | 0.25
-  frames: sha256 c8c62543335b348edf013148ea16451070c82df12d61bd444a0659bfa38db25b
+  frames: sha256 8d1c09ca3a4bcfce19911ab112d54ba9307a3528a9d9238c83ed2dd8c7b0d24e
 seed 3: counterexample, 5 frames
   checks: OK ×4, FAIL
   final source: 0.2680913587344479 * 1.7494294691471954
   final determinized: 0.5 * 0.5
   outcome: 0.4690069233937555 | 0.25
-  frames: sha256 dea6d3e86db8a1c5f9c04fbce07cf42e94e8c5c5523e6fdf4207dd4d648aa82b
+  frames: sha256 ea53920c4b5b2bfd231339b0ba18d71c4aa07c251e429d9388a698e57b828811
 batch at seeds 1-200:
   source: 200 runs, 0 rejected, 0 failed
     returned numbers: n 200, mean 0.2558290383659331, population variance 0.3994435131048345

@@ -104,12 +104,11 @@ export function symbolStandIns(
   return standIns;
 }
 
-/** The symbol of an affine form that is that symbol alone. */
+/** The symbol of a form that is that symbol alone, and no product of symbols. */
 function loneSymbol(affine: { constant: number; terms: Record<string, number> }) {
-  const symbols = Object.keys(affine.terms);
-  return affine.constant === 0 && symbols.length === 1 && affine.terms[symbols[0]] === 1
-    ? symbols[0]
-    : null;
+  const terms = Object.keys(affine.terms);
+  const alone = affine.constant === 0 && terms.length === 1 && affine.terms[terms[0]] === 1;
+  return alone && !terms[0].includes("*") ? terms[0] : null;
 }
 
 /** The path to the subexpression of `after` that differs from `before`, found in one descent:

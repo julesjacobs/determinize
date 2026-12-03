@@ -11,6 +11,7 @@ import {
   affineMul,
   affineNeg,
   affineSub,
+  affineSymbols,
   affineToNumber,
   affineVar,
   constantError,
@@ -766,10 +767,12 @@ function step(expr: Expr, ctx: Context): StepResult {
     case "Add":
     case "Sub":
     case "Mul":
-    case "Div":
+    case "Div": {
       if (!isValue(expr.left)) return stepChild(expr, "left", ctx);
       if (!isValue(expr.right)) return stepChild(expr, "right", ctx);
-      return out(arithmetic(expr.kind, expr.left, expr.right, expr), ctx);
+      const sigma = ctx.kind === "symbolic" ? ctx.sigma : [];
+      return out(arithmetic(expr.kind, expr.left, expr.right, expr, sigma), ctx);
+    }
     case "Lt":
     case "Leq":
       if (!isValue(expr.left)) return stepChild(expr, "left", ctx);
@@ -1049,11 +1052,30 @@ function meanNode(distribution: MeanKind, args: Expr[], source: Span) {
   return n("Mean", { distribution, args }, source);
 }
 
+/** The symbols that a form depends on: its own, and those that the parameters of their draws
+ * depend on. σ holds a draw after the draws that its parameters refer to. */
+function dependencies(a: Affine, sigma: Binding[]): Set<string> {
+  const symbols = affineSymbols(a);
+  for (const binding of sigma.toReversed()) {
+    if (!symbols.has(binding.name)) continue;
+    for (const arg of binding.args) for (const symbol of affineSymbols(arg)) symbols.add(symbol);
+  }
+  return symbols;
+}
+
 /**
  * The result of an arithmetic operation, or the failure of Lean's runtime: division by zero and
- * a nonfinite result fail, as in `Runtime/Eval.lean`.
+ * a nonfinite result fail, as in `Runtime/Eval.lean`. The symbolic machine multiplies two forms
+ * only if they depend on different draws of `sigma`, as the type system guarantees: then the mean
+ * of the product is the product of the means.
  */
-function arithmetic(kind: "Add" | "Sub" | "Mul" | "Div", left: Expr, right: Expr, source: Span) {
+function arithmetic(
+  kind: "Add" | "Sub" | "Mul" | "Div",
+  left: Expr,
+  right: Expr,
+  source: Span,
+  sigma: Binding[],
+) {
   const a = valueToAffine(left);
   const b = valueToAffine(right);
   if (kind === "Div" && isConcreteAffine(b) && b.constant === 0) {
@@ -1067,6 +1089,15 @@ function arithmetic(kind: "Add" | "Sub" | "Mul" | "Div", left: Expr, right: Expr
     if (!Number.isFinite(value)) return failure("nonfinite arithmetic result", source);
     const error = operationError(kind, x, constantError(a), y, constantError(b), value);
     return number(value, error, source);
+  }
+  if (kind === "Mul" && !isConcreteAffine(a) && !isConcreteAffine(b)) {
+    const others = dependencies(b, sigma);
+    const shared = [...dependencies(a, sigma)].filter((symbol) => others.has(symbol));
+    if (shared.length > 0) {
+      throw new Error(
+        `symbolic multiplication needs factors that depend on different E draws, but both depend on ${shared.join(", ")}`,
+      );
+    }
   }
   const result =
     kind === "Add"

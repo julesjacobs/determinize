@@ -171,7 +171,7 @@ function lower(env: string[], e: Expr): Input {
     case "Mul": {
       const a = lower(env, e.left);
       const b = lower(env, e.right);
-      // A literal factor goes to the left, where multiplication requires G.
+      // A literal factor goes to the left, where Lean's multiplication requires G.
       if (a.kind !== "real" && b.kind === "real") return { kind: "mul", a: b, b: a, ...node };
       return { kind: "mul", a, b, ...node };
     }

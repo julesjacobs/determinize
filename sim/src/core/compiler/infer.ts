@@ -1,9 +1,18 @@
-// A port of Lean's `Frontend/Infer.lean`. `infer` fills the omitted modes of an elaborated
-// program with the greatest ones that make it typable, in Lean's phases: generation of a draft
-// with a cast wherever typing uses subsumption, unification of the shapes of every cast, decoration
-// of the type variables, decomposition into atomic constraints, the greatest solution of those, and
-// read-back. It fails on exactly the programs that Lean's `infer` rejects; the failure carries
-// the span of a cast that cannot hold.
+// A port of Lean's `Frontend/Infer.lean`, with another rule for products. `infer` fills the
+// omitted modes of an elaborated program with the greatest ones that make it typable, in Lean's
+// phases: generation of a draft with a cast wherever typing uses subsumption, unification of the
+// shapes of every cast, decoration of the type variables, decomposition into atomic constraints,
+// the greatest solution of those, and read-back. The failure carries the span of a cast that
+// cannot hold, or of a product.
+//
+// Where it departs from Lean: Lean requires the left factor of a product to be G. Here a product
+// is typed as a sum is, each factor at most the product's mode, and a sample site is G if it
+// reaches both factors of a product: if the atomic constraints lead from its mode to the modes of
+// both. The mean of a product is the product of the means only where no draw that became its mean
+// is behind both factors. For that, every site has a mode variable, also one that requests a mode;
+// `infer` sets the requested modes and those of the sites that products share before it solves the
+// constraints. It accepts what Lean's `infer` accepts, with at least Lean's E sites; where every
+// product has a literal factor, it does what Lean's `infer` does.
 import type { AffinityConstraint, AffinityTerm } from "./affinity.ts";
 import { evalTerm, solveAffinities } from "./affinity.ts";
 import type { Mode, Span } from "./ast.ts";
@@ -33,7 +42,8 @@ interface Relation {
 }
 
 /** Why inference failed: Lean's `incompatible or infinite type shapes` (`shapes`) or
- * `inconsistent E/G constraints` (`modes`). */
+ * `inconsistent E/G constraints` (`modes`), which here includes an [E] site that reaches both
+ * factors of a product. */
 export interface InferenceFailure {
   kind: "shapes" | "modes";
   message: string;
@@ -56,13 +66,12 @@ const bool: UType = { tag: "bool" };
 /** The type of an operand that the typing rules require to be G. */
 const general: UType = { tag: "float", affinity: { fixed: "G" } };
 
-/** Phase 1, Lean's `generate`. One counter numbers type and mode variables. */
+/** Phase 1, Lean's `generate`, but for the sites, whose types are all mode variables, and the
+ * products, typed as sums are. One counter numbers type and mode variables. */
 function generate(input: Input): Draft & { tag: "node" } {
   let counter = 0;
   const fresh = (): UType => ({ tag: "var", index: counter++ });
   const freshFloat = (): UType => ({ tag: "float", affinity: { var: `g${counter++}` } });
-  const site = (requested: Mode | null): UType =>
-    requested ? { tag: "float", affinity: { fixed: requested } } : freshFloat();
   const cast = (body: Draft & { tag: "node" }, ty: UType): Draft => ({ tag: "cast", body, ty });
 
   const go = (env: UType[], e: Input): Draft & { tag: "node" } => {
@@ -164,7 +173,7 @@ function generate(input: Input): Draft & { tag: "node" } {
       case "div":
       case "lt": {
         const t = freshFloat();
-        const ta = e.kind === "mul" || e.kind === "lt" ? general : t;
+        const ta = e.kind === "lt" ? general : t;
         const tb = e.kind === "div" || e.kind === "lt" ? general : t;
         const a = go(env, e.a);
         const b = go(env, e.b);
@@ -174,7 +183,7 @@ function generate(input: Input): Draft & { tag: "node" } {
       case "gaussian":
       case "beta":
       case "gamma": {
-        const t = site(e.site);
+        const t = freshFloat();
         const ta = e.kind === "beta" ? general : t;
         const tb = e.kind === "uniform" ? t : general;
         const a = go(env, e.a);
@@ -182,14 +191,14 @@ function generate(input: Input): Draft & { tag: "node" } {
         return node(t, [cast(a, ta), cast(b, tb)]);
       }
       case "discrete": {
-        const t = site(e.site);
+        const t = freshFloat();
         const probabilities = go(env, e.a);
         return node(t, [cast(probabilities, { tag: "list", a: t })]);
       }
       case "poisson":
       case "bernoulli":
       case "exponential": {
-        const t = site(e.site);
+        const t = freshFloat();
         const ta = e.kind === "exponential" ? general : t;
         const a = go(env, e.a);
         return node(t, [cast(a, ta)]);
@@ -318,7 +327,43 @@ function describe(s: Shape, prec = 0): string {
   }
 }
 
-/** Lean's `infer`: the modes of the sites and the types of the nodes, or why none exist. */
+/** The node of a draft: itself, or the body of a cast. */
+function nodeOf(draft: Draft) {
+  return draft.tag === "cast" ? draft.body : draft;
+}
+
+/** The nodes of a draft, each before those inside it. */
+function nodes(draft: Draft, out: (Draft & { tag: "node" })[] = []) {
+  const node = nodeOf(draft);
+  out.push(node);
+  for (const child of node.children) nodes(child, out);
+  return out;
+}
+
+/** For a mode term, the variables that the atomic constraints between variables lead from to it,
+ * itself included: those of the values that a value of this mode may depend on. */
+function reaching(atomic: AffinityConstraint[]): (term: AffinityTerm) => Set<string> {
+  const below = new Map<string, string[]>();
+  for (const { lower, upper } of atomic) {
+    if (!("var" in lower) || !("var" in upper)) continue;
+    const list = below.get(upper.var) ?? [];
+    list.push(lower.var);
+    below.set(upper.var, list);
+  }
+  return (term) => {
+    const reached = new Set<string>();
+    const pending = "var" in term ? [term.var] : [];
+    for (let v = pending.pop(); v !== undefined; v = pending.pop()) {
+      if (reached.has(v)) continue;
+      reached.add(v);
+      pending.push(...(below.get(v) ?? []));
+    }
+    return reached;
+  };
+}
+
+/** Lean's `infer` with the product rule of this file's header: the modes of the sites and the
+ * types of the nodes, or why none exist. */
 export function infer(input: Input): Inference {
   const draft = generate(input);
   const constraints = relations(draft);
@@ -340,7 +385,43 @@ export function infer(input: Input): Inference {
   for (const [origin, r] of constraints.entries()) {
     decompose(decorate(theta, r.lower), decorate(theta, r.upper), origin, atomic);
   }
-  const solution = solveAffinities(atomic);
+  // The modes that are settled before the constraints are solved: the requested ones, and G at
+  // every site that reaches both factors of a product.
+  const settled = new Map<string, Mode>();
+  const sites: string[] = [];
+  const mode = (ty: UType): AffinityTerm => {
+    const decorated = decorate(theta, ty);
+    if (decorated.tag !== "float") throw new Error("a site or a factor that is no float");
+    return decorated.affinity;
+  };
+  const drafted = nodes(draft);
+  for (const { expression, ty } of drafted) {
+    if (!("site" in expression)) continue;
+    const term = mode(ty);
+    if (!("var" in term)) throw new Error("a site without a mode variable");
+    sites.push(term.var);
+    if (expression.site) settled.set(term.var, expression.site);
+  }
+  const reach = reaching(atomic);
+  for (const { expression, children } of drafted) {
+    if (expression.kind !== "mul") continue;
+    const [left, right] = children.map((factor) => reach(mode(nodeOf(factor).ty)));
+    for (const site of sites) {
+      if (!left.has(site) || !right.has(site)) continue;
+      if (settled.get(site) === "E") {
+        const message = "mode mismatch: both factors of this product depend on the same [E] draw";
+        return { ok: false, failure: { kind: "modes", message, at: expression } };
+      }
+      settled.set(site, "G");
+    }
+  }
+  const settle = (term: AffinityTerm): AffinityTerm => {
+    const fixed = "var" in term ? settled.get(term.var) : undefined;
+    return fixed ? { fixed } : term;
+  };
+  const solution = solveAffinities(
+    atomic.map((c) => ({ ...c, lower: settle(c.lower), upper: settle(c.upper) })),
+  );
   if (!solution.ok) {
     const message = "mode mismatch: an [E] value is used where a G value is required";
     return {
@@ -348,16 +429,13 @@ export function infer(input: Input): Inference {
       failure: { kind: "modes", message, at: constraints[solution.violated.origin].at },
     };
   }
-  const { rho } = solution;
+  const rho = (v: string): Mode => settled.get(v) ?? solution.rho(v);
   const modes = new Map<Input, Mode>();
   const types = new Map<Input, Ty>();
-  const readBack = (d: Draft): void => {
-    const n = d.tag === "cast" ? d.body : d;
-    const ty = instantiate(decorate(theta, n.ty), rho);
-    types.set(n.expression, ty);
-    if ("site" in n.expression) modes.set(n.expression, ty.tag === "float" ? ty.mode : "G");
-    for (const child of n.children) readBack(child);
-  };
-  readBack(draft);
+  for (const { expression, ty } of drafted) {
+    const read = instantiate(decorate(theta, ty), rho);
+    types.set(expression, read);
+    if ("site" in expression) modes.set(expression, read.tag === "float" ? read.mode : "G");
+  }
   return { ok: true, modes, types, type: instantiate(decorate(theta, draft.ty), rho) };
 }

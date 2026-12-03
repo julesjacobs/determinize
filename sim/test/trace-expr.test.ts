@@ -68,7 +68,18 @@ test("only a number that stands where the symbolic state holds a symbol links to
 
 test("a number computed from a symbol doesn't link to it", () => {
   assert.deepEqual(linked(renderTraceExpr(number(0), { counterpart: lone("v1", 200) })), []);
+  assert.deepEqual(linked(renderTraceExpr(number(0), { counterpart: lone("v1*v2") })), []);
   assert.deepEqual(linked(renderTraceExpr(number(0), { counterpart: number(0) })), []);
+});
+
+test("a product of symbols prints with its factors apart", () => {
+  const form: Expr = {
+    kind: "SymFloat",
+    affine: { constant: 1, terms: { v1: 2, "v1*v2": 1 } },
+    from: 0,
+    to: 0,
+  };
+  assert.equal(text(renderTraceExpr(form)), "1 + 2 * v1 + v1 * v2");
 });
 
 test("a mean call's argument links to the symbol of the draw it stands for", () => {

@@ -11,6 +11,7 @@ import { analyze } from "../src/core/compiler/analyze.ts";
 import type { Program } from "../src/core/compiler/core.ts";
 import type { Node } from "../src/core/runtime/eval.ts";
 import { display, prepare, run } from "../src/core/runtime/eval.ts";
+import { leanDiffers } from "./lean-divergence.ts";
 
 /** What the manifest expects of the front end for one program, and of its runs. */
 interface Case {
@@ -28,7 +29,7 @@ interface Case {
 }
 
 /** Cases where the simulator differs from Lean, with the reason. */
-const todo: Record<string, string> = {};
+const todo = leanDiffers;
 
 const root = new URL("../../", import.meta.url);
 

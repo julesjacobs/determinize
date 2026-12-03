@@ -297,10 +297,10 @@ test("only mode conflicts run as counterexamples, with exactly the [E] draws at 
     assert.equal(expectKind(value, "Const").value, 0.25);
   }
   // Unannotated sites stay random in the counterexample.
-  const mixed = prepareRuntime("let x = uniform[E](0, 1) in\nlet y = uniform(0, 1) in\nx * y");
+  const mixed = prepareRuntime("let x = uniform[E](0, 1) in\nlet y = uniform(0, 1) in\nx * x + y");
   assert.equal(
     prettyExpr(mixed.determinized),
-    "let x = mean_uniform(0, 1) in\nlet y = uniform[G](0, 1) in\nx * y",
+    "let x = mean_uniform(0, 1) in\nlet y = uniform[G](0, 1) in\nx * x + y",
   );
   for (const source of ["true+1", "missing", "fun x => x x", "flip[E](0.5)", "1 +"]) {
     const result = analyze(source);

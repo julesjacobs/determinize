@@ -103,12 +103,12 @@ const cases = [
     highlight: "1",
   },
   {
-    name: "incompatible explicit modes",
-    source: "uniform[E](0, 1) * uniform[E](0, 1)",
-    message: "mode mismatch: an [E] value is used where a G value is required",
-    from: 0,
-    to: 16,
-    highlight: "uniform[E](0, 1)",
+    name: "an [E] draw behind both factors of a product",
+    source: "let x = uniform[E](0, 1) in x * x",
+    message: "mode mismatch: both factors of this product depend on the same [E] draw",
+    from: 28,
+    to: 33,
+    highlight: "x * x",
   },
   {
     name: "flip probability cannot be E",
@@ -154,7 +154,7 @@ for (const item of cases) {
 }
 
 test("the editor shows Lean's rejections as errors from the stage that rejects", () => {
-  const source = "uniform[E](0, 1) * uniform[E](0, 1)";
+  const source = "let x = uniform[E](0, 1) in x * x";
   const [diagnostic] = lintDiagnostics(analyze(source), source);
   assert.deepEqual(
     { severity: diagnostic.severity, source: diagnostic.source },

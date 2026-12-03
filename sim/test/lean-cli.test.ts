@@ -17,6 +17,7 @@ import { runIndex, runnerOf } from "../src/core/sampler.ts";
 import type { RunOutcome, Summary } from "../src/core/statistics.ts";
 import { addRuns, noRuns, runsOf } from "../src/core/statistics.ts";
 import type { CliFixture, CliSummary } from "./lean-cli.ts";
+import { leanDiffers } from "./lean-divergence.ts";
 
 const root = new URL("../../", import.meta.url);
 const fixture: CliFixture = JSON.parse(
@@ -62,7 +63,7 @@ function printed(summary: Summary): CliSummary {
 }
 
 for (const item of fixture.accepted) {
-  test(`Lean CLI: ${item.file}`, () => {
+  test(`Lean CLI: ${item.file}`, { skip: leanDiffers[item.file] }, () => {
     const analysis = analyze(readFileSync(new URL(item.file, root), "utf8"));
     assert.ok(analysis.ok);
     assert.equal(analysis.type, item.checked);

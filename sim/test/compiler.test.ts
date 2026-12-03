@@ -137,14 +137,15 @@ test("elaboration rejects what Lean's elaborator rejects", () => {
   }
 });
 
-// The cases of Lean's lean/Tests/Inference.lean and lean/Tests/Completions.lean.
-test("inference chooses Lean's greatest modes", () => {
+// The cases of Lean's lean/Tests/Inference.lean and lean/Tests/Completions.lean. In the last one
+// Lean keeps the left factor G; the simulator's product rule makes both factors E.
+test("inference chooses the greatest modes", () => {
   const cases: [string, string[]][] = [
     ["uniform(0,1) + gauss(2,1)", ["E", "E"]],
     ["let x = uniform(0,1) in if x < 0.5 then x else 0", ["G"]],
     ["uniform[G](1,2) * uniform[E](0,1)", ["G", "E"]],
     ["uniform[E](0,1) / uniform[G](1,2)", ["E", "G"]],
-    ["if true then uniform(0,1) else uniform(0,1) * uniform(0,1)", ["E", "G", "E"]],
+    ["if true then uniform(0,1) else uniform(0,1) * uniform(0,1)", ["E", "E", "E"]],
   ];
   for (const [source, affinities] of cases) {
     const result = analyze(source);
@@ -233,17 +234,20 @@ test("uniform determinizes to its mean by default", () => {
   assert.match(result.pretty.determinized, /mean_uniform\(0, 1\)/);
 });
 
-test("multiplication keeps one sample symbolic and samples the other operand", () => {
+test("a product of two draws replaces both by their means", () => {
   const result = analyze("uniform(0, 1) * uniform(1, 2)");
   assert.equal(result.ok, true);
-  assert.deepEqual(result.affinities, ["G", "E"]);
-  assert.match(result.pretty.determinized, /uniform\(0, 1\) \* mean_uniform\(1, 2\)/);
+  assert.deepEqual(result.affinities, ["E", "E"]);
+  assert.match(result.pretty.determinized, /mean_uniform\(0, 1\) \* mean_uniform\(1, 2\)/);
 });
 
-test("multiplication is asymmetric, so users commute to keep the symbolic operand on the right", () => {
-  const result = analyze("uniform[G](0, 1) * uniform[E](1, 2)");
-  assert.equal(result.ok, true);
-  assert.match(result.pretty.determinized, /uniform\(0, 1\) \* mean_uniform\(1, 2\)/);
+test("multiplication is symmetric: either factor may be the E one", () => {
+  const right = analyze("uniform[G](0, 1) * uniform[E](1, 2)");
+  assert.equal(right.ok, true);
+  assert.match(right.pretty.determinized, /uniform\(0, 1\) \* mean_uniform\(1, 2\)/);
+  const left = analyze("uniform[E](0, 1) * uniform[G](1, 2)");
+  assert.equal(left.ok, true);
+  assert.match(left.pretty.determinized, /mean_uniform\(0, 1\) \* uniform\(1, 2\)/);
 });
 
 test("nonlinear variable use forces operand G but not result G", () => {

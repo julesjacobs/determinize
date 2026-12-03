@@ -9,7 +9,7 @@ import { computed, effect } from "@preact/signals-core";
 import type { Expr } from "../core/compiler/ast.ts";
 import { formatNumber } from "../core/format.ts";
 import type { Affine } from "../core/runtime/affine.ts";
-import { prettyAffine } from "../core/runtime/affine.ts";
+import { prettyAffine, symbolsOf } from "../core/runtime/affine.ts";
 import { distributionName } from "../core/runtime/distributions.ts";
 import type { GDraw } from "../core/runtime/eval.ts";
 import type { Binding, Frame } from "../core/runtime/semantics.ts";
@@ -645,11 +645,14 @@ function pageNote(page: TracePage, run: TraceOverview) {
   return `<p class="page-note">Steps ${page.first} to ${to} of ${run.frameCount - 1} are shown; the step controls reach the others.</p>`;
 }
 
-/** The mean of an affine form, given the means of its symbols. */
+/** The mean of a form, given the means of its symbols: a product of symbols, which depend on
+ * different draws, has the product of their means. */
 function affineMean(affine: Affine, means: Record<string, number>) {
   let mean = affine.constant;
-  for (const [name, coefficient] of Object.entries(affine.terms))
-    mean += coefficient * (means[name] ?? Number.NaN);
+  for (const [name, coefficient] of Object.entries(affine.terms)) {
+    const product = symbolsOf(name).reduce((p, symbol) => p * (means[symbol] ?? Number.NaN), 1);
+    mean += coefficient * product;
+  }
   return mean;
 }
 

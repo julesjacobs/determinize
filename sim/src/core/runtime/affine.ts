@@ -1,10 +1,12 @@
 import type { Expr, ExprOf } from "../compiler/ast.ts";
 
 /**
- * constant + Σ terms[name] · name, over symbols named v1, v2, … `errors` bounds, to first order,
- * how far the constant and each coefficient are from what exact arithmetic gives on the same
- * literals and draws; a missing bound is 0. A coefficient that cancels to exactly 0 is dropped
- * with its bound.
+ * constant + Σ terms[m] · m, over monomials m of the symbols v1, v2, …: a symbol, or the product
+ * of several, written v1*v2. A form without products is affine; a product of two forms, of which
+ * the type system keeps the symbols apart, is affine in each of its symbols. `errors` bounds, to
+ * first order, how far the constant and each coefficient are from what exact arithmetic gives on
+ * the same literals and draws; a missing bound is 0. A coefficient that cancels to exactly 0 is
+ * dropped with its bound.
  */
 export interface Affine {
   constant: number;
@@ -92,10 +94,44 @@ export function affineScale(a: Affine, scalar: number, scalarError = 0): Affine 
   });
 }
 
+/** The symbols of a monomial. */
+export function symbolsOf(monomial: string): string[] {
+  return monomial.split("*");
+}
+
+/** The symbols of a form's monomials. */
+export function affineSymbols(a: Affine): Set<string> {
+  return new Set(Object.keys(a.terms).flatMap(symbolsOf));
+}
+
+/** The product of two monomials, its symbols in the order of their numbers. */
+function monomialMul(a: string, b: string) {
+  return [...symbolsOf(a), ...symbolsOf(b)]
+    .sort((x, y) => x.length - y.length || (x < y ? -1 : x > y ? 1 : 0))
+    .join("*");
+}
+
+/** `a` times the monomial `m`. */
+function timesMonomial(a: Affine, m: string): Affine {
+  const terms: Record<string, number> = { [m]: a.constant };
+  const errors: Record<string, number> = { [m]: constantError(a) };
+  for (const [name, coeff] of Object.entries(a.terms)) {
+    const product = monomialMul(m, name);
+    terms[product] = coeff;
+    errors[product] = termError(a, name);
+  }
+  return normalize({ terms, errors: { constant: 0, terms: errors } });
+}
+
+/** The product of two forms: `b` times the constant of `a` and times each of its terms. */
 export function affineMul(a: Affine, b: Affine): Affine {
   if (isConcreteAffine(a)) return affineScale(b, a.constant, constantError(a));
   if (isConcreteAffine(b)) return affineScale(a, b.constant, constantError(b));
-  throw new Error("symbolic multiplication is only affine when one side is concrete");
+  let product = affineScale(b, a.constant, constantError(a));
+  for (const [name, coeff] of Object.entries(a.terms)) {
+    product = affineAdd(product, timesMonomial(affineScale(b, coeff, termError(a, name)), name));
+  }
+  return product;
 }
 
 export function affineDiv(a: Affine, b: Affine): Affine {
@@ -148,11 +184,24 @@ export function affineToNumber(a: Affine): number {
   return a.constant;
 }
 
+/** The value of a monomial at the values of its symbols in `env`, with the first-order bound on
+ * its error from the bounds on the symbols' values in `errors`. */
+function evalMonomial(monomial: string, env: Map<string, number>, errors?: Map<string, number>) {
+  let value = 1;
+  let error = 0;
+  for (const symbol of symbolsOf(monomial)) {
+    if (!env.has(symbol)) throw new Error(`missing symbolic value ${symbol}`);
+    const x = env.get(symbol) as number;
+    error = operationError("Mul", value, error, x, errors?.get(symbol) ?? 0, value * x);
+    value *= x;
+  }
+  return { value, error };
+}
+
 export function evalAffine(a: Affine, env: Map<string, number>): number {
   let value = a.constant;
   for (const [name, coeff] of Object.entries(a.terms)) {
-    if (!env.has(name)) throw new Error(`missing symbolic value ${name}`);
-    value += coeff * (env.get(name) as number);
+    value += coeff * evalMonomial(name, env).value;
   }
   return value;
 }
@@ -169,12 +218,11 @@ export function evalAffineWithError(
   let value = a.constant;
   let error = constantError(a);
   for (const [name, coeff] of Object.entries(a.terms)) {
-    if (!env.has(name)) throw new Error(`missing symbolic value ${name}`);
-    const x = env.get(name) as number;
-    const product = coeff * x;
+    const x = evalMonomial(name, env, errors);
+    const product = coeff * x.value;
     error +=
-      termError(a, name) * Math.abs(x) +
-      Math.abs(coeff) * (errors.get(name) ?? 0) +
+      termError(a, name) * Math.abs(x.value) +
+      Math.abs(coeff) * x.error +
       rounding(product, Math.abs(coeff) === 1) +
       rounding(value + product, value === 0);
     value += product;
