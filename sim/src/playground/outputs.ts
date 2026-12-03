@@ -5,6 +5,7 @@
 // between them, so that a cancel ends it.
 import type { Analysis } from "../core/compiler/analyze.ts";
 import type { Expr } from "../core/compiler/ast.ts";
+import type { PrintedSpan } from "../core/compiler/pretty.ts";
 import { prettyExpr, prettyWithSpans } from "../core/compiler/pretty.ts";
 import { sourcePrettyWithSpans } from "../core/compiler/print.ts";
 import type { ChainData, ExactOutcome } from "../core/exact.ts";
@@ -58,21 +59,41 @@ const text = (data: string, id?: string): Item => ({
   ...(id ? { id } : {}),
 });
 
-function code(
-  document: Document,
-  printed: {
-    text: string;
-    spans: { start: number; end: number; expr: { from: number; to: number } }[];
-  },
-) {
+/** Nodes whose own text is only keywords around their parts: a binder, a branch or a match. */
+const containers = new Set(["Let", "Lam", "Rec", "If", "Case", "MatchList"]);
+
+/**
+ * A printed program as a code item whose mappings don't nest: the host marks every mapping that
+ * holds the pointer, so each piece of the text maps to the source of the smallest node it belongs
+ * to, as the simulator's determinized pane links them. The keywords of containers map to nothing,
+ * so that they don't mark the whole of their bodies.
+ */
+function code(document: Document, printed: { text: string; spans: PrintedSpan[] }) {
   const at = lines(document.text);
   const out = lines(printed.text);
-  const mappings = printed.spans
-    .filter(({ expr }) => expr.from < expr.to && expr.to <= document.text.length)
-    .map(({ start, end, expr }) => ({
-      from: out.range({ from: start, to: end }),
-      to: at.range(expr),
-    }));
+  // The spans come outermost first, so an inner node takes its text over from the outer ones.
+  const owner = new Array<PrintedSpan | null>(printed.text.length).fill(null);
+  for (const span of printed.spans) owner.fill(span, span.start, span.end);
+  const mappings = [];
+  for (let start = 0; start < owner.length; ) {
+    let end = start;
+    while (end < owner.length && owner[end] === owner[start]) end++;
+    const span = owner[start];
+    const { expr } = span ?? {};
+    if (
+      expr &&
+      !containers.has(expr.kind) &&
+      expr.from < expr.to &&
+      expr.to <= document.text.length
+    ) {
+      // The piece without the spaces and line breaks at its ends.
+      const piece = printed.text.slice(start, end);
+      const from = start + (piece.length - piece.trimStart().length);
+      const to = end - (piece.length - piece.trimEnd().length);
+      if (from < to) mappings.push({ from: out.range({ from, to }), to: at.range(expr) });
+    }
+    start = end;
+  }
   return { kind: kinds.code, data: { language: "determinize", text: printed.text, mappings } };
 }
 
@@ -436,13 +457,11 @@ function graphOf(document: Document, chain: ChainData & { kind: "chain" }) {
   });
   const edgeLabel = (e: { probability: string; reward: string }) =>
     e.reward === "0" ? e.probability : `${e.probability}, +${e.reward}`;
-  // A step back to the same node is part of the node's label: the host draws no loops.
-  for (const e of chain.edges) {
-    if (e.from === e.to) nodes[e.from].label += `, again with ${edgeLabel(e)}`;
-  }
-  const edges = chain.edges
-    .filter((e) => e.from !== e.to)
-    .map((e) => ({ from: `n${e.from}`, to: `n${e.to}`, label: edgeLabel(e) }));
+  const edges = chain.edges.map((e) => ({
+    from: `n${e.from}`,
+    to: `n${e.to}`,
+    label: edgeLabel(e),
+  }));
   return { kind: kinds.graph, data: { nodes, edges, layout: "layered" } };
 }
 

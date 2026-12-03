@@ -83,12 +83,28 @@ test("playground: the determinized program maps back to the source", () => {
   const codes = (result.items ?? []).filter(
     (i) => i.kind === "application/vnd.playground.code+json",
   );
-  const last = codes.at(-1)?.data as {
-    text: string;
-    mappings: { from: unknown; to: { start: { line: number } } }[];
-  };
+  type Position = { line: number; character: number };
+  type Range = { start: Position; end: Position };
+  const last = codes.at(-1)?.data as { text: string; mappings: { from: Range; to: Range }[] };
   assert.match(last.text, /mean_gauss\(x, 1\)/);
-  assert.ok(last.mappings.some((m) => m.to.start.line === 1));
+  // The pieces don't overlap: the host marks every mapping under the pointer.
+  const key = (p: Position) => p.line * 1e6 + p.character;
+  const pieces = last.mappings.map((m) => m.from).sort((a, b) => key(a.start) - key(b.start));
+  for (let i = 1; i < pieces.length; i++) {
+    assert.ok(key(pieces[i - 1].end) <= key(pieces[i].start), JSON.stringify(pieces[i]));
+  }
+  // The mean maps to the draw it replaces, and the let's keywords to nothing.
+  const at = (line: number, character: number) =>
+    last.mappings.filter(
+      (m) =>
+        key(m.from.start) <= key({ line, character }) && key({ line, character }) < key(m.from.end),
+    );
+  const column = last.text.split("\n")[1].indexOf("mean_gauss");
+  assert.deepEqual(at(1, column)[0]?.to, {
+    start: { line: 1, character: 8 },
+    end: { line: 1, character: 22 },
+  });
+  assert.equal(at(1, 0).length, 0);
 });
 
 test("playground: hover gives types and modes", () => {
