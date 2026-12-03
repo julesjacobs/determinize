@@ -54,8 +54,8 @@
       ]
     },
     {
-      "id": "run",
-      "title": "Runs",
+      "id": "histogram",
+      "title": "Histogram",
       "triggers": ["run"],
       "timeoutMs": 30000,
       "kinds": [
@@ -66,11 +66,26 @@
       ]
     },
     {
+      "id": "statistics",
+      "title": "Statistics",
+      "triggers": ["run"],
+      "timeoutMs": 30000,
+      "kinds": [
+        "text/plain",
+        "application/vnd.playground.table+json",
+        "application/vnd.playground.diagnostics+json"
+      ]
+    },
+    {
       "id": "premises",
       "title": "Premises",
-      "triggers": ["change"],
+      "triggers": ["run"],
       "timeoutMs": 30000,
-      "kinds": ["application/vnd.playground.verdicts+json"]
+      "kinds": [
+        "application/vnd.playground.verdicts+json",
+        "text/plain",
+        "application/vnd.playground.diagnostics+json"
+      ]
     },
     {
       "id": "steps",
@@ -95,8 +110,19 @@
       ]
     },
     {
-      "id": "chains",
-      "title": "Chains",
+      "id": "source-chain",
+      "title": "Source chain",
+      "triggers": ["change"],
+      "timeoutMs": 30000,
+      "kinds": [
+        "text/plain",
+        "application/vnd.playground.graph+json",
+        "application/vnd.playground.diagnostics+json"
+      ]
+    },
+    {
+      "id": "determinized-chain",
+      "title": "Determinized chain",
       "triggers": ["change"],
       "timeoutMs": 30000,
       "kinds": [

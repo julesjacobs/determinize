@@ -1,7 +1,7 @@
 # The simulator as a language package of github.com/flgrubm/playgrounds (sim/playground/): an
 # editor with Lean's front end behind it (diagnostics, types and modes on hover, completion,
-# signature help, definitions, references and rename) and the outputs `run`, `determinized`,
-# `steps`, `exact` and `chains`, for any page.
+# signature help, definitions, references, rename and the inferred modes as inlay hints) and one
+# output per concern, for any page.
 #
 #   packages.playground              the package, built by the playgrounds' lib.mkLanguage
 #   packages.playgrounds             a directory to serve at /playgrounds/ with only this package
@@ -114,6 +114,8 @@ in
 
       checks.playground-conformance = checkLanguage pkgs config.packages.playground {
         diagnostic.text = "let x = uniform(0, 1) in";
+        # A program that Lean's parser rejects: every `change` output answers it with an error.
+        invalid.text = "let x = uniform(0, 1) in";
         hover = {
           text = "let x = uniform(0, 1) in\nlet y = gaussian(x, 1) in\nx * y";
           line = 1;

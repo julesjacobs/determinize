@@ -1,2 +1,15 @@
+let receive =
+  rec receive good =>
+    let capacity = if good then mean_uniform(8, 12) else mean_uniform(2, 6) in
+    let quality = mean_uniform(0, capacity) in
+    let success = if good then 0 < bernoulli[G](0.85) else 0 < bernoulli[G](0.3) in
+    if success
+    then
+      quality
+    else
+      let next = if good then 0 < bernoulli[G](0.8) else 0 < bernoulli[G](0.25) in
+      quality + receive next
+in
+  receive true
 1 run outside the axis
 Variance-reduction factor 2.6523

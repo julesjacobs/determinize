@@ -1,2 +1,7 @@
 Counterexample: Lean rejects the modes; [E] draws replaced anyway.
+let x = mean_uniform(0, 1) in
+let y = mean_gauss(x, 1) in
+x * y
+Counterexample: Lean rejects the modes; [E] draws replaced anyway.
+Counterexample: Lean rejects the modes; [E] draws replaced anyway.
 Variance-reduction factor ∞
