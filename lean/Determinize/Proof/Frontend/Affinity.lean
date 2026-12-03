@@ -202,4 +202,55 @@ theorem solveAffinities_spec (constraints : List (AffinityConstraint V)) :
   ⟨⟨fun ⟨_, h'⟩ ↦ solveAffinities_complete h', fun ⟨ρ, h⟩ ↦ ⟨ρ, solveAffinities_sound h⟩⟩,
     fun _ h ↦ ⟨solveAffinities_sound h, fun _ h' ↦ solveAffinities_greatest h h'⟩⟩
 
+/-! ## Least solutions
+
+The constraints in the opposite order are satisfied by the dual assignments, so their greatest
+solution is the dual of the least solution. -/
+
+theorem dualAffinity_dualAffinity (m : Affinity) : dualAffinity (dualAffinity m) = m := by
+  cases m <;> rfl
+
+theorem sub_float_dual {a b : Affinity} :
+    Ty.Sub (.float (dualAffinity b)) (.float (dualAffinity a)) ↔ Ty.Sub (.float a) (.float b) := by
+  cases a <;> cases b <;> simp [dualAffinity, sub_float_iff]
+
+omit [DecidableEq V] in
+theorem eval_dual (ρ : V → Affinity) (t : AffinityTerm V) :
+    t.dual.eval ρ = dualAffinity (t.eval fun v ↦ dualAffinity (ρ v)) := by
+  cases t with
+  | var v => simp [AffinityTerm.dual, AffinityTerm.eval, dualAffinity_dualAffinity]
+  | fixed m => rfl
+
+omit [DecidableEq V] in
+theorem satisfies_dual {ρ : V → Affinity} {constraints : List (AffinityConstraint V)} :
+    Satisfies ρ (constraints.map fun c ↦ (c.2.dual, c.1.dual)) ↔
+      Satisfies (fun v ↦ dualAffinity (ρ v)) constraints := by
+  simp only [Satisfies, List.forall_mem_map, eval_dual, sub_float_dual]
+
+omit [DecidableEq V] in
+theorem satisfies_dual_of {ρ : V → Affinity} {constraints : List (AffinityConstraint V)}
+    (h : Satisfies ρ constraints) :
+    Satisfies (fun v ↦ dualAffinity (ρ v)) (constraints.map fun c ↦ (c.2.dual, c.1.dual)) :=
+  satisfies_dual.2 (by simpa only [dualAffinity_dualAffinity] using h)
+
+theorem leastAffinities_sound {constraints : List (AffinityConstraint V)} {ρ : V → Affinity}
+    (h : leastAffinities constraints = some ρ) : Satisfies ρ constraints := by
+  simp only [leastAffinities, Option.map_eq_some_iff] at h
+  obtain ⟨ρ₀, h, rfl⟩ := h
+  exact satisfies_dual.1 (solveAffinities_sound h)
+
+/-- The result of `leastAffinities` lies below every solution. -/
+theorem leastAffinities_least {constraints : List (AffinityConstraint V)} {ρ ρ' : V → Affinity}
+    (h : leastAffinities constraints = some ρ) (h' : Satisfies ρ' constraints) (v : V) :
+    Ty.Sub (.float (ρ v)) (.float (ρ' v)) := by
+  simp only [leastAffinities, Option.map_eq_some_iff] at h
+  obtain ⟨ρ₀, h, rfl⟩ := h
+  have := solveAffinities_greatest h (satisfies_dual_of h') v
+  rwa [← sub_float_dual, dualAffinity_dualAffinity]
+
+theorem leastAffinities_complete {constraints : List (AffinityConstraint V)} {ρ' : V → Affinity}
+    (h' : Satisfies ρ' constraints) : ∃ ρ, leastAffinities constraints = some ρ := by
+  obtain ⟨ρ, h⟩ := solveAffinities_complete (satisfies_dual_of h')
+  exact ⟨_, by rw [leastAffinities, h]; rfl⟩
+
 end Determinize.Proof.Frontend

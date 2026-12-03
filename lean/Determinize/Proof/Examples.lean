@@ -51,9 +51,8 @@ example : Typed [] (.mul (.real 2) (.real 1)) (.float .G) := .mul .real .real
 -- product is of general affinity.
 example : Typed [] (.mul (.real 2) (uniform .E)) (.float .E) := .mul .real (typed_uniform .E)
 example : Typed [] (.mul (uniform .E) (.real 2)) (.float .E) :=
-  .mulRight rfl (typed_uniform .E) .real
-private theorem not_typed_uniformE_G {rule : Bool} :
-    ¬ TypedWith rule context (uniform .E) (.float .G) := by
+  .mulRight (typed_uniform .E) .real
+private theorem not_typed_uniformE_G : ¬ Typed context (uniform .E) (.float .G) := by
   intro typed
   generalize he : uniform .E = expression at typed
   generalize ht : Ty.float .G = ty at typed
@@ -80,22 +79,6 @@ private theorem not_typed_mul_uniformE_uniformE :
 example : ¬ Typed [] (.mul (uniform .E) (uniform .E)) (.float .E) :=
   not_typed_mul_uniformE_uniformE
 
--- Where every product needs a general-affinity left factor, the draw cannot be scaled from the
--- right.
-private theorem not_leftTyped_mul_uniformE (right : Expr) :
-    ¬ LeftTyped context (.mul (uniform .E) right) ty := by
-  intro typed
-  generalize he : Expr.mul (uniform .E) right = expression at typed
-  induction typed
-  case sub h sub ih => exact ih he
-  case mul left right ihl ihr =>
-    cases he
-    exact not_typed_uniformE_G left
-  case mulRight symmetric _ _ _ _ => cases symmetric
-  all_goals cases he
-
-example : ¬ LeftTyped [] (.mul (uniform .E) (.real 2)) (.float .E) := not_leftTyped_mul_uniformE _
-
 -- Two rounds determinize both draws of a product: each draw is E in a typed annotation.
 def uniformMean : Expr := .uniform .mean (.real 0) (.real 1)
 
@@ -106,7 +89,7 @@ example : Rounds (.mul (uniform .G) (uniform .G)) (.mul uniformMean uniformMean)
       simp only [List.mem_cons, List.mem_nil_iff, or_false] at member
       rcases member with rfl | rfl
       · exact ⟨rfl, .mul (typed_uniform .G) (typed_uniform .E)⟩
-      · exact ⟨rfl, .mulRight rfl (typed_uniform .E) (typed_uniform .G)⟩)
+      · exact ⟨rfl, .mulRight (typed_uniform .E) (typed_uniform .G)⟩)
 
 private theorem domainSafe_of_next {expression next : Expr}
     (reduction : reduce expression = .next next) (safe : DomainSafe next) :

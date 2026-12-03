@@ -5,13 +5,17 @@ import Determinize.Frontend.Affinity
 /-!
 # Affinity inference
 
-`infer` fills the omitted sample affinities of a resolved program with the greatest affinities
-that make it typable. It works in phases:
+`infer` fills the omitted sample affinities of a resolved program. A product needs one G factor,
+whichever, so the typed annotations of a program need not have a greatest one: in
+`uniform(0, 1) * uniform(1, 2)` either draw may be E, but not both. `infer` returns their
+union, the program whose sites are E where some typed annotation has an E. Determinizing it is
+what rounds of determinization reach (`Spec/Rounds.lean`). It works in phases:
 
 1. *Generation* (`generate`): give every node a type over type variables and affinity variables,
    and record every use of subsumption as a cast in a `Draft`. The casts are the subtyping
-   constraints (`Draft.relations`). A sample site gets a fresh affinity variable, or its requested
-   affinity; an operand that the typing rules require to be G gets `general`.
+   constraints, and the right factor of a product also records that one factor is G
+   (`Draft.relations`). A sample site gets a fresh affinity variable, or `general` if G is
+   requested; an operand that the typing rules require to be G gets `general`.
 2. *Shapes* (`unify`): unify the shapes of the two sides of every constraint. Structural subtyping
    relates only types of the same shape.
 3. *Decoration* (`UType.decorate`): replace every type variable `α` by its most general shape,
@@ -20,9 +24,13 @@ that make it typable. It works in phases:
    different affinity variables.
 4. *Decomposition* (`decompose`): split every constraint between decorated types into atomic
    constraints between affinities: covariant, except in function arguments.
-5. *Affinities* (`solveAffinities`): the greatest solution of the atomic constraints.
-6. *Read-back* (`Draft.program`, `Solution.type`): the input with every site annotated by the
-   solution, and its type.
+5. *Shared sites* (`sharedSites`): a site is shared if some product has two factors that can
+   both be E, and the site is G whenever either of them is. No typed annotation has an E
+   there, since one factor of the product is G in it.
+6. *Affinities* (`solveAffinities`): the greatest solution of the atomic constraints in which
+   the shared sites are G. It need not have a G factor in every product.
+7. *Read-back* (`Draft.program`, `Solution.type`): the input with every site annotated by the
+   solution, and the draft's type under it. `infer` fails if a site that requests E is G.
 
 `Spec/Inference.lean` states what `infer` guarantees. Every definition here is total, so that
 the proofs can unfold them.
@@ -109,20 +117,42 @@ def decompose : UType → UType → List (AffinityConstraint AffinityVar)
   | _, _ => []
 termination_by a b => sizeOf a + sizeOf b
 
-/-- The program with a type for every node, and a cast wherever its typing uses subsumption. -/
+/-- A constraint of a draft: `lower` is a subtype of `upper`, or the float types `left` and
+`right` of the factors of a product are not both E. -/
+inductive Relation where
+  | sub (lower upper : UType)
+  | product (left right : UType)
+
+/-- The program with a type for every node, and a cast wherever its typing uses subsumption.
+The right factor of a product is a cast that also records the type `other` of the left factor
+before its cast. -/
 inductive Draft where
   | node (expression : Input) (ty : UType) (children : List Draft)
   | cast (body : Draft) (ty : UType)
+  | factor (body : Draft) (ty : UType) (other : UType)
+
+/-- Whether the node is a sample site. -/
+def isSite : Input → Bool
+  | .uniform .. | .gaussian .. | .poisson .. | .discrete .. | .bernoulli .. | .exponential ..
+  | .beta .. | .gamma .. => true
+  | _ => false
 
 namespace Draft
 
 def ty : Draft → UType
-  | node _ t _ | cast _ t => t
+  | node _ t _ | cast _ t | factor _ t _ => t
 
-/-- The subtyping constraints: the type of every cast body is a subtype of the cast type. -/
-def relations : Draft → List (UType × UType)
+/-- The constraints: the type of every cast body is a subtype of the cast type, and the two
+factors of a product are not both E. -/
+def relations : Draft → List Relation
   | node _ _ children => children.flatMap relations
-  | cast body t => (body.ty, t) :: body.relations
+  | cast body t => .sub body.ty t :: body.relations
+  | factor body t other => .sub body.ty t :: .product other body.ty :: body.relations
+
+/-- The types of the sample sites. -/
+def siteTypes : Draft → List UType
+  | node e t children => (if isSite e then [t] else []) ++ children.flatMap siteTypes
+  | cast body _ | factor body _ _ => body.siteTypes
 
 end Draft
 
@@ -141,9 +171,11 @@ def freshFloat : Generate UType :=
 /-- The type of an operand that the typing rules require to be G. -/
 def general : UType := .float (.fixed .G)
 
-/-- The type of a sample site: its requested affinity, or a fresh variable. -/
+/-- The type of a sample site: G if requested, and a fresh variable otherwise. A site that
+requests E has a variable too: `infer` checks at the end that it is E. -/
 def site : Option Affinity → Generate UType
-  | some affinity => pure (.float (.fixed affinity))
+  | some .G => pure general
+  | some .E => freshFloat
   | none => freshFloat
 
 /-- Phase 1: the draft of `e` in the context `Γ`. -/
@@ -207,9 +239,13 @@ def generate (Γ : List UType) (e : Input) : Generate Draft := do
     let t ← freshFloat
     let b ← generate Γ b
     return node t [b.cast t]
-  | .add a b | .mul a b | .div a b | .lt a b =>
+  | .mul a b =>
     let t ← freshFloat
-    let ta := match e with | .mul .. | .lt .. => general | _ => t
+    let a ← generate Γ a; let b ← generate Γ b
+    return node t [a.cast t, b.factor t a.ty]
+  | .add a b | .div a b | .lt a b =>
+    let t ← freshFloat
+    let ta := match e with | .lt .. => general | _ => t
     let tb := match e with | .div .. | .lt .. => general | _ => t
     let a ← generate Γ a; let b ← generate Γ b
     return node (match e with | .lt .. => .bool | _ => t) [a.cast ta, b.cast tb]
@@ -282,15 +318,78 @@ def rebuild (e : Input) (m : Affinity) : List Annotated → Annotated
 
 /-- The input with every sample site annotated by the affinity of its type under `ρ`. -/
 def program (ρ : AffinityVar → Affinity) : Draft → Annotated
-  | cast body _ => body.program ρ
+  | cast body _ | factor body _ _ => body.program ρ
   | node e t children => rebuild e (t.affinity ρ) (children.map (program ρ))
 
 end Draft
 
 /-! ## Inference -/
 
-/-- The outcome of phases 1 to 5: the draft, the most general shapes of its type variables, and
-the greatest solution of the affinity constraints. -/
+/-- The shape equations of a constraint. Structural subtyping relates types of the same shape. -/
+def Relation.shapes : Relation → List (Shape × Shape)
+  | .sub lower upper => [(lower.shape, upper.shape)]
+  | .product .. => []
+
+/-- The atomic affinity constraints of a constraint under the shapes `θ`. -/
+def Relation.constraints (θ : Nat → Shape) : Relation → List (AffinityConstraint AffinityVar)
+  | .sub lower upper => decompose (lower.decorate θ) (upper.decorate θ)
+  | .product .. => []
+
+/-- The decorated types of the two factors of a product. -/
+def Relation.factors (θ : Nat → Shape) : Relation → List (UType × UType)
+  | .sub .. => []
+  | .product left right => [(left.decorate θ, right.decorate θ)]
+
+/-- Under `ρ`, both factors of some product are E. -/
+def violated (products : List (UType × UType)) (ρ : AffinityVar → Affinity) : Bool :=
+  products.any fun p ↦ p.1.affinity ρ == .E && p.2.affinity ρ == .E
+
+/-- The affinity variables of the sample sites. -/
+def siteVars (d : Draft) : List AffinityVar :=
+  d.siteTypes.filterMap fun
+    | .float (.var v) => some v
+    | _ => none
+
+/-- The affinity term of a float type. Another type counts as G, as for `UType.affinity`. -/
+def UType.term : UType → AffinityTerm AffinityVar
+  | .float a => a
+  | _ => .fixed .G
+
+/-- The greatest solution in which the factor type `t` is G, if there is one. -/
+def whereGeneral (constraints : List (AffinityConstraint AffinityVar)) (t : UType) :
+    Option (AffinityVar → Affinity) :=
+  solveAffinities ((t.term, .fixed .G) :: constraints)
+
+/-- Whether the variable `s` is G in the solution `forced`. Without a solution, every variable
+counts as G. -/
+def generalIn (forced : Option (AffinityVar → Affinity)) (s : AffinityVar) : Bool :=
+  match forced with
+  | some ρ => ρ s == .G
+  | none => true
+
+/-- Whether the variable `s` is G in every solution in which the factor type `t` is G. -/
+abbrev forcedBy (constraints : List (AffinityConstraint AffinityVar)) (t : UType)
+    (s : AffinityVar) : Bool :=
+  generalIn (whereGeneral constraints t) s
+
+/-- The sites that are G in every typed annotation. Take a product whose factors are both E in
+the greatest solution; in the others, one factor is G in every solution. A typed annotation
+has a G factor in it, so a site that is G whenever either factor is G is G there. -/
+def sharedSites (sites : List AffinityVar) (products : List (UType × UType))
+    (constraints : List (AffinityConstraint AffinityVar)) : List AffinityVar :=
+  match solveAffinities constraints with
+  | none => []
+  | some greatest =>
+    let hot := products.filter fun p ↦ p.1.affinity greatest == .E && p.2.affinity greatest == .E
+    -- One solution for each factor, shared by all sites.
+    let forced := hot.map fun p ↦ (whereGeneral constraints p.1, whereGeneral constraints p.2)
+    sites.filter fun s ↦ forced.any fun f ↦ generalIn f.1 s && generalIn f.2 s
+
+/-- The site `s` is G. -/
+abbrev keeps (s : AffinityVar) : AffinityConstraint AffinityVar := (.var s, .fixed .G)
+
+/-- The outcome of phases 1 to 6: the draft, the most general shapes of its type variables, and
+the greatest solution of the affinity constraints in which the shared sites are G. -/
 structure Solution where
   draft : Draft
   shapes : Nat → Shape
@@ -301,22 +400,30 @@ unconstrained and become `unit`. -/
 def Solution.type (s : Solution) (t : UType) : Ty :=
   (t.decorate s.shapes).instantiate (fun _ ↦ .unit) s.affinities
 
-/-- Phases 1 to 5. Fails on an unbound variable, if the shapes have no unifier, or if the affinity
-constraints have no solution. -/
+/-- Phases 1 to 6. Fails on an unbound variable, if the shapes have no unifier, or if no
+assignment of affinities gives every product a G factor. -/
 def solveInput (input : Input) : Except String Solution := do
   let (draft, _) ← (generate [] input).run 0
   let relations := draft.relations
-  let some shapes := unify (relations.map fun (s, t) ↦ (s.shape, t.shape))
+  let some shapes := unify (relations.flatMap Relation.shapes)
     | throw "incompatible or infinite type shapes"
-  let constraints :=
-    relations.flatMap fun (s, t) ↦ decompose (s.decorate shapes) (t.decorate shapes)
-  let some affinities := solveAffinities constraints
+  let constraints := relations.flatMap (·.constraints shapes)
+  let products := relations.flatMap (·.factors shapes)
+  let some least := leastAffinities constraints
+    | throw "inconsistent E/G constraints"
+  let shared := sharedSites (siteVars draft) products constraints
+  let some affinities :=
+      if violated products least then none
+      else solveAffinities (shared.map keeps ++ constraints)
     | throw "inconsistent E/G constraints"
   return { draft, shapes, affinities }
 
-/-- The annotated program and its type. `Spec/Inference.lean` states what it guarantees. -/
+/-- The annotated program, and the type of the draft under the solution.
+`Spec/Inference.lean` states what the program guarantees. -/
 def infer (input : Input) : Except String (Annotated × Ty) := do
   let s ← solveInput input
-  return (s.draft.program s.affinities, s.type s.draft.ty)
+  let program := s.draft.program s.affinities
+  if input.Matches program then return (program, s.type s.draft.ty)
+  else throw "inconsistent E/G constraints"
 
 end Determinize.Frontend

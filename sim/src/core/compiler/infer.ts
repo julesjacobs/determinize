@@ -1,18 +1,19 @@
-// A port of Lean's `Frontend/Infer.lean`, with another rule for products. `infer` fills the
-// omitted modes of an elaborated program with the greatest ones that make it typable, in Lean's
-// phases: generation of a draft with a cast wherever typing uses subsumption, unification of the
-// shapes of every cast, decoration of the type variables, decomposition into atomic constraints,
-// the greatest solution of those, and read-back. The failure carries the span of a cast that
-// cannot hold, or of a product.
+// A port of Lean's `Frontend/Infer.lean`. `infer` fills the omitted modes of an elaborated
+// program, in Lean's phases: generation of a draft with a cast wherever typing uses subsumption,
+// unification of the shapes of every cast, decoration of the type variables, decomposition into
+// atomic constraints, the sites that products share, the greatest solution in which those are G,
+// and read-back. The failure carries the span of a cast that cannot hold, or of a product.
 //
-// Where it departs from Lean: Lean requires the left factor of a product to be G. Here a product
-// is typed as a sum is, each factor at most the product's mode, and a sample site is G if it
-// reaches both factors of a product: if the atomic constraints lead from its mode to the modes of
-// both. The mean of a product is the product of the means only where no draw that became its mean
-// is behind both factors. For that, every site has a mode variable, also one that requests a mode;
-// `infer` sets the requested modes and those of the sites that products share before it solves the
-// constraints. It accepts what Lean's `infer` accepts, with at least Lean's E sites; where every
-// product has a literal factor, it does what Lean's `infer` does.
+// A product needs one G factor, whichever, so the typed annotations of a program have no greatest
+// one in general; `infer` returns their union, as Lean's does. A product is typed as a sum is,
+// each factor at most the product's mode, and a sample site is shared, hence G, if it reaches both
+// factors of a product: if the atomic constraints lead from its mode to the modes of both. The
+// mean of a product is the product of the means only where no draw that became its mean is behind
+// both factors. Lean finds the same sites from solutions of the constraints (`sharedSites`): a
+// site is G whenever a factor is G exactly when the constraints lead from it to the factor. Every
+// site has a mode variable here, also one that requests a mode; `infer` sets the requested modes
+// and those of the shared sites before it solves the constraints. Lean reports a site that
+// requests E and is shared as inconsistent constraints; here the failure names the product.
 import type { AffinityConstraint, AffinityTerm } from "./affinity.ts";
 import { evalTerm, solveAffinities } from "./affinity.ts";
 import type { Mode, Span } from "./ast.ts";
@@ -362,7 +363,7 @@ function reaching(atomic: AffinityConstraint[]): (term: AffinityTerm) => Set<str
   };
 }
 
-/** Lean's `infer` with the product rule of this file's header: the modes of the sites and the
+/** Lean's `infer`: the modes of the sites and the
  * types of the nodes, or why none exist. */
 export function infer(input: Input): Inference {
   const draft = generate(input);

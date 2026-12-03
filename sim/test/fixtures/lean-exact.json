@@ -910,7 +910,21 @@
           "message": "Exploration failed at state 6: unsupported execution: stochastic Determinize.Spec.Paper.Op.uniform. No export written."
         },
         "determinized": {
-          "message": "Exploration failed at state 6: unsupported execution: stochastic Determinize.Spec.Paper.Op.uniform. No export written."
+          "result": {
+            "termination_statistics_scope": "graph",
+            "subject": "determinized",
+            "states": 26,
+            "second_moment": "1089/16",
+            "return_mass": "1",
+            "rejection_probability": "0",
+            "rank_bound": 25,
+            "kernel_checked": false,
+            "divergence_probability": "0",
+            "conditional_variance": "0",
+            "conditional_mean": "33/4",
+            "certificate_status": "generated",
+            "answer": "33/4"
+          }
         }
       },
       "additive": {
@@ -918,7 +932,22 @@
           "message": "Exploration failed at state 6: unsupported execution: stochastic Determinize.Spec.Paper.Op.uniform. No export written."
         },
         "determinized": {
-          "message": "Exploration failed at state 6: unsupported execution: stochastic Determinize.Spec.Paper.Op.uniform. No export written."
+          "result": {
+            "termination_statistics_scope": "graph",
+            "subject": "determinized",
+            "states": 26,
+            "second_moment": "1089/16",
+            "return_mass": "1",
+            "rejection_probability": "0",
+            "rank_bound": 25,
+            "mode": "additive",
+            "kernel_checked": false,
+            "divergence_probability": "0",
+            "conditional_variance": "0",
+            "conditional_mean": "33/4",
+            "certificate_status": "generated",
+            "answer": "33/4"
+          }
         }
       }
     },
@@ -1562,7 +1591,7 @@
           "message": "Exploration failed at state 7: unsupported execution: stochastic Determinize.Spec.Paper.Op.uniform. No export written."
         },
         "determinized": {
-          "message": "Exploration failed at state 7: unsupported execution: stochastic Determinize.Spec.Paper.Op.uniform. No export written."
+          "message": "Exploration failed at state 48: invalid execution: uniform bounds. No export written."
         }
       },
       "additive": {
@@ -1570,7 +1599,7 @@
           "message": "Exploration failed at state 7: unsupported execution: stochastic Determinize.Spec.Paper.Op.uniform. No export written."
         },
         "determinized": {
-          "message": "Exploration failed at state 7: unsupported execution: stochastic Determinize.Spec.Paper.Op.uniform. No export written."
+          "message": "Exploration failed at state 48: invalid execution: uniform bounds. No export written."
         }
       }
     },
@@ -1667,7 +1696,21 @@
           "message": "Exploration failed at state 6: unsupported execution: stochastic Determinize.Spec.Paper.Op.uniform. No export written."
         },
         "determinized": {
-          "message": "Exploration failed at state 6: unsupported execution: stochastic Determinize.Spec.Paper.Op.uniform. No export written."
+          "result": {
+            "termination_statistics_scope": "graph",
+            "subject": "determinized",
+            "states": 18,
+            "second_moment": "1/16",
+            "return_mass": "1",
+            "rejection_probability": "0",
+            "rank_bound": 17,
+            "kernel_checked": false,
+            "divergence_probability": "0",
+            "conditional_variance": "0",
+            "conditional_mean": "1/4",
+            "certificate_status": "generated",
+            "answer": "1/4"
+          }
         }
       },
       "additive": {
@@ -1675,7 +1718,22 @@
           "message": "Exploration failed at state 6: unsupported execution: stochastic Determinize.Spec.Paper.Op.uniform. No export written."
         },
         "determinized": {
-          "message": "Exploration failed at state 6: unsupported execution: stochastic Determinize.Spec.Paper.Op.uniform. No export written."
+          "result": {
+            "termination_statistics_scope": "graph",
+            "subject": "determinized",
+            "states": 18,
+            "second_moment": "1/16",
+            "return_mass": "1",
+            "rejection_probability": "0",
+            "rank_bound": 17,
+            "mode": "additive",
+            "kernel_checked": false,
+            "divergence_probability": "0",
+            "conditional_variance": "0",
+            "conditional_mean": "1/4",
+            "certificate_status": "generated",
+            "answer": "1/4"
+          }
         }
       }
     },

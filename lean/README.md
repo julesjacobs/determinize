@@ -2,7 +2,7 @@ Review these entry points and the definitions they import:
 
 - `Determinize/Theorems.lean` states every theorem in full and proves it by one term from `Proof`. The paper's theorems come first, under the paper's names and with the paper's hypotheses and conclusions: `inference_correctness`, `trace_preservation`, `tracewise_soundness`, `output_mass_preservation`, `expectation_preservation`, `variance_non_increase`, `convex_function_inequality`, `probabilistic_type_safety`, `trace_variance_decomposition`, `determinization_preserves_typing`, `equality_of_total_masses` and `returned_expectation_along_traces`. Expectation and variance are those of the output conditioned on returning. `tracewise_soundness` and `trace_variance_decomposition` use Mathlib's `Measure.condKernel`. Further results follow: `return_or_diverge` (the paper states it at affinity E only), `finite_expectation_preservation`, `conditional_expectation_preservation` (equal expectations conditioned on acceptance, the statement behind `observe`), `determinized_output_law` (the target's output law is the law of the source's conditional mean given the trace, under typing and domain safety alone; the output marginal of the appendix's big-step symbolic soundness lemma). `trace_erasure`, among the paper's theorems, proves that the output law is the output marginal of the joint law, which Section 4 states without a theorem. The file's last command fails the build unless each theorem depends only on `propext`, `Classical.choice`, and `Quot.sound`. It also fails if a theorem's statement relies on a declaration from a `Proof` module that is not a proof, following the statements through every definition they use.
 - `Determinize/Spec/` contains the definitions the theorems are about: ordinary syntax, typing, primitive distributions and means, determinization, and semantics. `Spec/Expectation.lean` defines expectations in the extended reals (`HasExpectation`, `extendedExpectation`), the return probability (`returnProbability`), the output law conditioned on returning (`returnedLaw`), and the expectation and variance conditioned on returning (`returnedExpectation`, `returnedVariance`). `Spec/Traces/Semantics.lean` defines the operational traces, the joint law `traceAndOutputLaw` of a program's trace and output, and its trace marginal `traceLaw`; operational replay lives in `Proof/Traces/ReplaySemantics.lean`.
-- `Determinize/Spec/Inference.lean` defines what affinity inference is measured against. `Frontend.infer` fills the omitted sample affinities of a resolved program `input : Input`. A *completion* of `input` fills exactly those affinities (`Input.Matches`) and is closed and typed at some type; `AffinityLE` compares programs site by site in the order G ≤ E. `Theorems.inference_correctness`: if `infer` fails, no completion exists; if it succeeds, its program is a completion, typed at the returned type, and every completion lies below it, so it is the greatest completion. `Theorems.lean` imports `Frontend/Infer.lean` because `infer` is the subject of that statement; its body need not be read. `Spec/Inference.lean` reuses the program types and `Input.Matches` from `Spec/Frontend.lean`: `Input` and `Annotated` are `Expr` with rational literals, whose sites carry a requested affinity or `none` (a placeholder), respectively an affinity. `Input.Matches` and `AffinityLE` are both `Expr.Sitewise`, which relates two programs with the same constructors, literals and indices site by site. An annotated program is coerced to a `Core` program (`Annotated.toCore`) where `interpret` expects one.
+- `Determinize/Spec/Inference.lean` defines what affinity inference is measured against. `Frontend.infer` fills the omitted sample affinities of a resolved program `input : Input`. A product needs one G factor, whichever, so the annotations at which a program is typed need not have a greatest one. An *annotation* of `input` gives every site an affinity, G where `input` requests G (`Input.Admits`), and is closed and typed at some type (`Annotation`); `AffinityLE` compares programs site by site in the order G ≤ E. `Theorems.inference_correctness`: if `infer` succeeds, its program fills exactly the omitted affinities (`Input.Matches`), is the union of typed annotations (`UnionOfAnnotations`: a join of their interpreted programs), and every typed annotation lies below it, so its sites are E exactly where some typed annotation has an E; if `infer` fails, no typed annotation exists, or the input requests E at a site that is G in every typed annotation. `Theorems.inference_rounds`: if the returned type is a float type, rounds of determinization lead from the returned program to its determinization, so that it has the guarantees of `Theorems.rounds_expectation_preservation` and its companions. `Theorems.lean` imports `Frontend/Infer.lean` because `infer` is the subject of that statement; its body need not be read. `Spec/Inference.lean` reuses the program types and `Input.Matches` from `Spec/Frontend.lean`: `Input` and `Annotated` are `Expr` with rational literals, whose sites carry a requested affinity or `none` (a placeholder), respectively an affinity. `Input.Matches`, `Input.Admits` and `AffinityLE` are all `Expr.Sitewise`, which relates two programs with the same constructors, literals and indices site by site. An annotated program is coerced to a `Core` program (`Annotated.toCore`) where `interpret` expects one.
 
 For normalized output laws, `finite_expectation_preservation` states positive target return probability, probability-law and integrability facts for both `returnedLaw`s, and equality of their finite means. `expectation_preservation`, `variance_non_increase`, and `trace_variance_decomposition` cover extended means and normalized variance results.
 
@@ -22,7 +22,7 @@ The first build also documents Lean and the imported part of Mathlib, which take
 
 The typed determinization theorems assume `DomainSafe`: every reached operation has valid arguments almost surely at every finite execution depth. For typed programs, this requires valid distribution parameters and nonzero divisors. Rejection and divergence remain possible. `return_or_diverge` proves that returned mass plus divergence probability is one for domain-safe programs of real type. Divergence is defined as the infimum of finite-depth running probabilities and includes rejection. `Proof.Paper.domainSafe_iff_return_or_diverge` proves the converse under real typing, so the mass-balance equation characterizes domain safety. `trace_preservation` and `probabilistic_type_safety` also establish target domain safety. Finite replay certificates use the same predicate, defined in `Spec/Semantics.lean`.
 
-Source expressions need not be in ANF. Each primitive distribution is its own constructor with the paper's operands (`uniform action lower upper`, `gaussian action mean variance`, and so on). `DistributionAction` is either `sample affinity` or `mean`, where `Affinity` is E or G. Mean expressions carry no affinity annotation; their result affinity follows the operand typing rules. Operands may contain nested sampling and are evaluated left to right; a mean site also evaluates every operand exactly once, including a Gaussian's variance. The soundness theorems also cover source expressions containing mean sites. `Spec/Primitives.lean` gives each primitive one fiber: its law at a stochastic site, the Dirac mass at its mean at a mean site, and the zero measure outside the parameter domain. Expressions have no type annotations; `Typed` assigns types separately. Expressions carry E/G labels only on sample sites; literals and arithmetic are unannotated and a literal types at either affinity, as in the paper's rule Real; subtyping is silent; variables are de Bruijn indices. `Typed` enforces the affinity restrictions: a multiplication requires a G operand on either side, division a G denominator, and comparisons G operands. `Typed` is `TypedWith true`; `LeftTyped`, which is `TypedWith false`, is the paper's typing, whose only product rule requires a G left operand. `Typed` contains it (`Theorems.left_typed_is_typed`). With the symmetric rule a program need not have a greatest typed annotation: in `uniform(0, 1) * uniform(1, 2)` either draw may be E, but not both. `Spec/Rounds.lean` defines rounds of annotating and determinizing instead, as a mean of G parameters is typed G. `Theorems.rounds_expectation_preservation` and its companions extend the soundness theorems to rounds, and `Theorems.rounds_of_annotations` shows that rounds reach the program with a mean at every site that is E in any of a list of typed annotations. Arithmetic uses real numbers; division by zero gets stuck. The theorems quantify over closed float programs of either affinity; the proof uses subsumption to assign an E result type to the same program.
+Source expressions need not be in ANF. Each primitive distribution is its own constructor with the paper's operands (`uniform action lower upper`, `gaussian action mean variance`, and so on). `DistributionAction` is either `sample affinity` or `mean`, where `Affinity` is E or G. Mean expressions carry no affinity annotation; their result affinity follows the operand typing rules. Operands may contain nested sampling and are evaluated left to right; a mean site also evaluates every operand exactly once, including a Gaussian's variance. The soundness theorems also cover source expressions containing mean sites. `Spec/Primitives.lean` gives each primitive one fiber: its law at a stochastic site, the Dirac mass at its mean at a mean site, and the zero measure outside the parameter domain. Expressions have no type annotations; `Typed` assigns types separately. Expressions carry E/G labels only on sample sites; literals and arithmetic are unannotated and a literal types at either affinity, as in the paper's rule Real; subtyping is silent; variables are de Bruijn indices. `Typed` enforces the affinity restrictions: a multiplication requires a G operand on either side, division a G denominator, and comparisons G operands. The paper's rule requires a G left operand; `Typed` also has the mirrored rule `Typed.mulRight`. With the symmetric rule a program need not have a greatest typed annotation: in `uniform(0, 1) * uniform(1, 2)` either draw may be E, but not both. `Spec/Rounds.lean` defines rounds of annotating and determinizing instead, as a mean of G parameters is typed G. `Theorems.rounds_expectation_preservation` and its companions extend the soundness theorems to rounds, and `Theorems.rounds_of_annotations` shows that rounds reach the program with a mean at every site that is E in any of a list of typed annotations. Inference returns such a union (`Theorems.inference_correctness`). Arithmetic uses real numbers; division by zero gets stuck. The theorems quantify over closed float programs of either affinity; the proof uses subsumption to assign an E result type to the same program.
 
 `DistributionAction.determinize` changes `sample E` to `mean` and retains `sample G`. A mean site still evaluates its operands and checks its parameter domain; G draws nested in those operands therefore still execute and appear in the trace.
 
@@ -45,8 +45,9 @@ are open. [Open issues](../OPEN_ISSUES.md) records remaining paper work and defe
 
 - **Names.** The paper's set of modes `𝒜 = {G, E, M}` is `DistributionAction`: `sample
   affinity` for G and E, `mean` for M. Result modes are affinities: `real^m` is `Ty.float m`,
-  and `Determinize(e)` is `Expr.determinize`. Section 3's completions and their order are
-  `Completion` and `AffinityLE`. The paper's `μ_e^(n)`, `μ_e`, `d_e`, `J_e^(n)`, `J_e` and
+  and `Determinize(e)` is `Expr.determinize`. In place of Section 3's completions there are
+  `Annotation` and `UnionOfAnnotations`; their order is `AffinityLE`. The paper's `μ_e^(n)`,
+  `μ_e`, `d_e`, `J_e^(n)`, `J_e` and
   `η_e` are `outputMeasureAt n`, `bigStepMeasure`, `divergenceProbability`,
   `traceAndOutputLawAt n`, `traceAndOutputLaw` and `traceLaw`. Sections 2 and 4 type
   `μ_e^(n)`, `μ_e`, `J_e^(n)` and `J_e` as subprobability measures; the Lean definitions are
@@ -134,22 +135,24 @@ prose.
   structural rules and reflexivity at base types only; general reflexivity and transitivity are
   lemmas (`Ty.Sub.refl` and `Ty.Sub.trans` in `Proof/Semantics/Subtyping.lean`).
 - **Distribution typing.** Each distribution rule of the typing figure, with its side condition
-  `α = M ∨ α = m`, is two constructors of `TypedWith`: one for a sampling site, at `m = α`
-  (`TypedWith.uniform`, `TypedWith.gaussian`, …), and one for a mean site, at either affinity
-  (`TypedWith.uniformMean`, …).
+  `α = M ∨ α = m`, is two constructors of `Typed`: one for a sampling site, at `m = α`
+  (`Typed.uniform`, `Typed.gaussian`, …), and one for a mean site, at either affinity
+  (`Typed.uniformMean`, …).
 - **Multiplication.** The paper's rule requires a G left factor. `Typed` also has the mirrored
-  rule `TypedWith.mulRight`, and the soundness theorems are proved for it. Inference and
-  `Theorems.inference_correctness` are for the paper's rule (`LeftTyped`).
+  rule `Typed.mulRight`, and the soundness theorems are proved for it. A greatest typed
+  annotation need not exist then; inference returns the union of the typed annotations, which
+  rounds of determinization reach (`Spec/Rounds.lean`, `Spec/Inference.lean`).
 - **Inference algorithm.** The paper checks type shapes, then solves the subtype constraints
   by expanding a type variable one constructor at a time, deferring constraints between two
   unresolved type variables, and propagates E forward and G backward through the remaining
   mode inequalities. `Frontend.infer` unifies the shapes of both sides of every constraint
   (`unify`), decorates the shape that the most general unifier gives each type variable with a
   fresh affinity variable at every float position, decomposes the constraints into atomic ones
-  (`decompose`), sets the variables forced below a G to G and all others to E
-  (`solveAffinities`), and checks the result. An explicit annotation is the affinity itself,
-  not a fresh mode variable `a` with `a = m`. Both compute the greatest completion, and
-  inference correctness speaks only about the result. Inference takes an `Input`, a program
+  (`decompose`), finds the sites that products share (`sharedSites`), sets these and the
+  variables forced below a G to G and all others to E (`solveAffinities`), and checks that the
+  sites that request E are E. A site that requests G has the type `float G`; a site that
+  requests E has a variable, checked at the end. Inference correctness speaks only about the
+  result. Inference takes an `Input`, a program
   with rational literals, no mean sites and `none` at each site the paper leaves unannotated,
   and `interpret` embeds the result into the real-literal `Expr` of the theorems. The
   appendix's constraint-generation rules also cover mean sites (`A(M, a) = ∅`).
@@ -307,17 +310,22 @@ Under `Determinize/`:
 - `Proof/FiniteModel/`: finite-model correspondence and certificate soundness.
 - `Proof/Frontend/`: soundness, optimality and completeness of affinity inference.
   - `Unify.lean`: the shape unifier returns a most general unifier (`unify_mgu`).
-  - `Affinity.lean`: the affinity solver returns the greatest solution (`solveAffinities_spec`).
-  - `Typing.lean`: inversion of `TypedWith` for each constructor, up to subsumption.
+  - `Affinity.lean`: the affinity solver returns the greatest solution (`solveAffinities_spec`),
+    and its dual the least one (`leastAffinities_least`).
+  - `Typing.lean`: inversion of `Typed` for each constructor, up to subsumption.
   - `Decompose.lean`: erasure of types to shapes; decomposing subtyping between decorated
     types into affinity constraints is sound and complete.
   - `Ground.lean`: ground substitutions, the relations they solve, monotone read-back, and
     tactics shared by the two proofs below.
   - `Soundness.lean`: every solution of the generated constraints reads back to a typed
-    program (`generate_sound`).
-  - `Completeness.lean`: every typed completion comes from a solution of the generated
+    program (`generate_sound`), and every read-back program annotates the input
+    (`generate_admits`).
+  - `Completeness.lean`: every typed annotation comes from a solution of the generated
     constraints (`generate_complete`).
-  - `Inference.lean`: the proof of `Theorems.inference_correctness`.
+  - `Union.lean`: read-back commutes with joins of affinities and depends on the sites only;
+    relations between programs as relations between their lists of sites.
+  - `Inference.lean`: the proof of `Theorems.inference_correctness` and
+    `Theorems.inference_rounds`.
 - `Proof/Soundness.lean`, `Proof/Corollaries.lean`: global results derived from traces.
 - `Proof/Rounds/`: the semantics ignores the affinities of samples (`Relabel.lean`); rounds of
   determinization keep the guarantees of one, and typed annotations of one program can be
@@ -360,10 +368,12 @@ programs with mean sites.
 `Theorems.inference_correctness` holds for every `Input`. The returned program
 keeps every constructor, payload, and requested sampling affinity of the input at the
 same AST node (`Input.Matches`), so inference cannot silently change literals,
-operators, binders, or distribution kinds. It is typed at the returned type, it has
-the most E sites among all completions, and `infer` rejects an input only if no
-completion exists. `compile` takes the typing and input-preservation proofs of its
-`Program` from `Theorems.inference_correctness`; no checker runs afterwards. The
+operators, binders, or distribution kinds. It is the union of typed annotations and lies above
+every typed annotation; it need not be typed itself, and the returned type is the draft's
+type under the solution. `infer` rejects an input only if it has no typed annotation or
+requests E at a site that is G in all of them. `compile` takes the union and
+input-preservation proofs of its `Program` from `Theorems.inference_correctness`; no checker
+runs afterwards. The
 guarantees start at the **resolved input expression**: parsing, name resolution, and
 desugaring from source bytes are outside the verified boundary, and so is the Lean
 compiler that runs `infer` in the executable.
@@ -424,10 +434,10 @@ Products, sums, and lists are covariant; function arguments are contravariant an
 results covariant. `Float[G]` is a subtype of `Float[E]`; the reverse is not allowed.
 Using a G draw at type E leaves its sample annotation G, so determinization still
 retains the draw. Subsumption appears in typing derivations, never in the expression.
-Inference is sound, optimal, and complete (`Theorems.inference_correctness`) for the typing
-with a G left factor in every product (`LeftTyped`): it rejects a program only if no
-assignment of its unannotated affinities is typable there, and otherwise returns the typable
-assignment with the most E sites. It does not use the mirrored product rule of `Typed`.
+Inference is sound, optimal, and complete (`Theorems.inference_correctness`): it returns the
+union of the typed annotations of a program, which has an E wherever some typed annotation
+has one, and rejects a program only if it has no typed annotation or requests E at a site
+that is G in all of them.
 
 The shared corpus and analytical expectations live in [`../tests/`](../tests/README.md).
 Run `./test.sh` for unit tests, all corpus compilation/typing checks, and exact execution

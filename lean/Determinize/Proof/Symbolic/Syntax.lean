@@ -317,56 +317,56 @@ theorem WellTyped.realize_typed {sampleCount : Nat} {expression : AffineExpr sam
     (environment : Env sampleCount) :
     Determinize.Spec.Paper.Typed context (expression.realize environment) ty := by
   induction typed <;> try simp only [realize]
-  case bvar hvar => exact Determinize.Spec.Paper.TypedWith.bvar hvar
-  case reject => exact Determinize.Spec.Paper.TypedWith.reject
-  case discrete h => exact Determinize.Spec.Paper.TypedWith.discrete h
-  case discreteMean h => exact Determinize.Spec.Paper.TypedWith.discreteMean h
-  case «unit» => exact Determinize.Spec.Paper.TypedWith.unit
-  case bool => exact Determinize.Spec.Paper.TypedWith.bool
-  case realE => exact Determinize.Spec.Paper.TypedWith.real
-  case realG => exact Determinize.Spec.Paper.TypedWith.real
-  case lam ih => exact Determinize.Spec.Paper.TypedWith.lam ih
-  case fix ih => exact Determinize.Spec.Paper.TypedWith.fix ih
-  case app function operand => exact Determinize.Spec.Paper.TypedWith.app function operand
-  case pair left right => exact Determinize.Spec.Paper.TypedWith.pair left right
-  case fst pairValue => exact Determinize.Spec.Paper.TypedWith.fst pairValue
-  case snd pairValue => exact Determinize.Spec.Paper.TypedWith.snd pairValue
-  case inl operand => exact Determinize.Spec.Paper.TypedWith.inl operand
-  case inr operand => exact Determinize.Spec.Paper.TypedWith.inr operand
+  case bvar hvar => exact Determinize.Spec.Paper.Typed.bvar hvar
+  case reject => exact Determinize.Spec.Paper.Typed.reject
+  case discrete h => exact Determinize.Spec.Paper.Typed.discrete h
+  case discreteMean h => exact Determinize.Spec.Paper.Typed.discreteMean h
+  case «unit» => exact Determinize.Spec.Paper.Typed.unit
+  case bool => exact Determinize.Spec.Paper.Typed.bool
+  case realE => exact Determinize.Spec.Paper.Typed.real
+  case realG => exact Determinize.Spec.Paper.Typed.real
+  case lam ih => exact Determinize.Spec.Paper.Typed.lam ih
+  case fix ih => exact Determinize.Spec.Paper.Typed.fix ih
+  case app function operand => exact Determinize.Spec.Paper.Typed.app function operand
+  case pair left right => exact Determinize.Spec.Paper.Typed.pair left right
+  case fst pairValue => exact Determinize.Spec.Paper.Typed.fst pairValue
+  case snd pairValue => exact Determinize.Spec.Paper.Typed.snd pairValue
+  case inl operand => exact Determinize.Spec.Paper.Typed.inl operand
+  case inr operand => exact Determinize.Spec.Paper.Typed.inr operand
   case matchSum scrutinee left right =>
-    exact Determinize.Spec.Paper.TypedWith.matchSum scrutinee left right
-  case nil => exact Determinize.Spec.Paper.TypedWith.nil
-  case cons head tail => exact Determinize.Spec.Paper.TypedWith.cons head tail
+    exact Determinize.Spec.Paper.Typed.matchSum scrutinee left right
+  case nil => exact Determinize.Spec.Paper.Typed.nil
+  case cons head tail => exact Determinize.Spec.Paper.Typed.cons head tail
   case matchList scrutinee nilCase consCase =>
-    exact Determinize.Spec.Paper.TypedWith.matchList scrutinee nilCase consCase
+    exact Determinize.Spec.Paper.Typed.matchList scrutinee nilCase consCase
   case ite condition thenBranch elseBranch =>
-    exact Determinize.Spec.Paper.TypedWith.ite condition thenBranch elseBranch
-  case letE value body => exact Determinize.Spec.Paper.TypedWith.letE value body
+    exact Determinize.Spec.Paper.Typed.ite condition thenBranch elseBranch
+  case letE value body => exact Determinize.Spec.Paper.Typed.letE value body
   case sub h ih => exact ih.sub h
-  case negE operand => exact Determinize.Spec.Paper.TypedWith.neg operand
-  case negG operand => exact Determinize.Spec.Paper.TypedWith.neg operand
-  case addE left right => exact Determinize.Spec.Paper.TypedWith.add left right
-  case addG left right => exact Determinize.Spec.Paper.TypedWith.add left right
-  case mulGE left right => exact Determinize.Spec.Paper.TypedWith.mul left right
-  case mulGG left right => exact Determinize.Spec.Paper.TypedWith.mul left right
-  case mulEG left right => exact Determinize.Spec.Paper.TypedWith.mulRight rfl left right
-  case divEG left right => exact Determinize.Spec.Paper.TypedWith.div left right
-  case divGG left right => exact Determinize.Spec.Paper.TypedWith.div left right
-  case lt left right => exact Determinize.Spec.Paper.TypedWith.lt left right
-  case uniform lower upper => exact Determinize.Spec.Paper.TypedWith.uniform lower upper
-  case uniformMean lower upper => exact Determinize.Spec.Paper.TypedWith.uniformMean lower upper
-  case gaussian mean variance => exact Determinize.Spec.Paper.TypedWith.gaussian mean variance
-  case gaussianMean mean variance => exact Determinize.Spec.Paper.TypedWith.gaussianMean mean variance
-  case poisson rate => exact Determinize.Spec.Paper.TypedWith.poisson rate
-  case poissonMean rate => exact Determinize.Spec.Paper.TypedWith.poissonMean rate
-  case bernoulli probability => exact Determinize.Spec.Paper.TypedWith.bernoulli probability
-  case bernoulliMean probability => exact Determinize.Spec.Paper.TypedWith.bernoulliMean probability
-  case exponential rate => exact Determinize.Spec.Paper.TypedWith.exponential rate
-  case exponentialMean rate => exact Determinize.Spec.Paper.TypedWith.exponentialMean rate
-  case beta alpha betaTyped => exact Determinize.Spec.Paper.TypedWith.beta alpha betaTyped
-  case betaMean alpha betaTyped => exact Determinize.Spec.Paper.TypedWith.betaMean alpha betaTyped
-  case gamma shape rate => exact Determinize.Spec.Paper.TypedWith.gamma shape rate
-  case gammaMean shape rate => exact Determinize.Spec.Paper.TypedWith.gammaMean shape rate
+  case negE operand => exact Determinize.Spec.Paper.Typed.neg operand
+  case negG operand => exact Determinize.Spec.Paper.Typed.neg operand
+  case addE left right => exact Determinize.Spec.Paper.Typed.add left right
+  case addG left right => exact Determinize.Spec.Paper.Typed.add left right
+  case mulGE left right => exact Determinize.Spec.Paper.Typed.mul left right
+  case mulGG left right => exact Determinize.Spec.Paper.Typed.mul left right
+  case mulEG left right => exact Determinize.Spec.Paper.Typed.mulRight left right
+  case divEG left right => exact Determinize.Spec.Paper.Typed.div left right
+  case divGG left right => exact Determinize.Spec.Paper.Typed.div left right
+  case lt left right => exact Determinize.Spec.Paper.Typed.lt left right
+  case uniform lower upper => exact Determinize.Spec.Paper.Typed.uniform lower upper
+  case uniformMean lower upper => exact Determinize.Spec.Paper.Typed.uniformMean lower upper
+  case gaussian mean variance => exact Determinize.Spec.Paper.Typed.gaussian mean variance
+  case gaussianMean mean variance => exact Determinize.Spec.Paper.Typed.gaussianMean mean variance
+  case poisson rate => exact Determinize.Spec.Paper.Typed.poisson rate
+  case poissonMean rate => exact Determinize.Spec.Paper.Typed.poissonMean rate
+  case bernoulli probability => exact Determinize.Spec.Paper.Typed.bernoulli probability
+  case bernoulliMean probability => exact Determinize.Spec.Paper.Typed.bernoulliMean probability
+  case exponential rate => exact Determinize.Spec.Paper.Typed.exponential rate
+  case exponentialMean rate => exact Determinize.Spec.Paper.Typed.exponentialMean rate
+  case beta alpha betaTyped => exact Determinize.Spec.Paper.Typed.beta alpha betaTyped
+  case betaMean alpha betaTyped => exact Determinize.Spec.Paper.Typed.betaMean alpha betaTyped
+  case gamma shape rate => exact Determinize.Spec.Paper.Typed.gamma shape rate
+  case gammaMean shape rate => exact Determinize.Spec.Paper.Typed.gammaMean shape rate
 
 theorem WellTyped.mapAffine {n m : Nat} {expression : AffineExpr n}
     (typed : WellTyped context expression ty)

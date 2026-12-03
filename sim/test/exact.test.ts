@@ -18,7 +18,6 @@ import { exploreAdditive, solveRewardStatistics } from "../src/core/finite/rewar
 import { defaultSolveStates } from "../src/core/finite/solve.ts";
 import type { Solved } from "../src/core/finite/statistics.ts";
 import { resultFields, solveStatistics } from "../src/core/finite/statistics.ts";
-import { leanDiffers } from "./lean-divergence.ts";
 import type { ExactFixture, ExactLimits, ExactOutcome } from "./lean-exact.ts";
 
 const root = new URL("../../", import.meta.url);
@@ -74,8 +73,7 @@ function outcome(
 for (const entry of fixture.cases) {
   for (const additive of [false, true]) {
     for (const subject of ["source", "determinized"] as const) {
-      const name = `${entry.file}, ${subject}${additive ? ", additive" : ""}`;
-      test(name, { skip: leanDiffers[entry.file] }, () => {
+      test(`${entry.file}, ${subject}${additive ? ", additive" : ""}`, () => {
         const expected = entry[additive ? "additive" : "plain"][subject];
         assert.deepEqual(outcome(entry.file, subject, additive), expected);
       });
@@ -85,8 +83,7 @@ for (const entry of fixture.cases) {
 
 for (const entry of fixture.limits) {
   const { file, subject, additive, limits } = entry;
-  const name = `${file}, ${subject}${additive ? ", additive" : ""}, limits ${JSON.stringify(limits)}`;
-  test(name, { skip: leanDiffers[file] }, () => {
+  test(`${file}, ${subject}${additive ? ", additive" : ""}, limits ${JSON.stringify(limits)}`, () => {
     assert.deepEqual(outcome(file, subject, additive, limits), entry.outcome);
   });
 }

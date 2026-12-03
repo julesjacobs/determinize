@@ -59,17 +59,29 @@ namespace Ground
 
 def inst (σ : Ground) (u : UType) : Ty := u.instantiate σ.types σ.affinities
 
-/-- `σ` makes the first type of every relation a subtype of the second. -/
-def Solves (σ : Ground) (relations : List (UType × UType)) : Prop :=
-  ∀ p ∈ relations, Ty.Sub (σ.inst p.1) (σ.inst p.2)
+/-- `σ` meets a constraint: a subtyping holds, and the factors of a product are not both E. -/
+def Meets (σ : Ground) : Relation → Prop
+  | .sub lower upper => Ty.Sub (σ.inst lower) (σ.inst upper)
+  | .product left right => ¬ (σ.inst left = .float .E ∧ σ.inst right = .float .E)
+
+/-- `σ` meets every constraint. -/
+def Solves (σ : Ground) (relations : List Relation) : Prop :=
+  ∀ p ∈ relations, σ.Meets p
 
 theorem solves_nil (σ : Ground) : σ.Solves [] := fun _ h ↦ nomatch h
 
-theorem solves_cons {σ : Ground} {p : UType × UType} {rest : List (UType × UType)} :
-    σ.Solves (p :: rest) ↔ Ty.Sub (σ.inst p.1) (σ.inst p.2) ∧ σ.Solves rest := by
+theorem solves_cons {σ : Ground} {p : Relation} {rest : List Relation} :
+    σ.Solves (p :: rest) ↔ σ.Meets p ∧ σ.Solves rest := by
   simp [Solves]
 
-theorem solves_append {σ : Ground} {front rest : List (UType × UType)} :
+theorem meets_sub (σ : Ground) (lower upper : UType) :
+    σ.Meets (.sub lower upper) ↔ Ty.Sub (σ.inst lower) (σ.inst upper) := Iff.rfl
+
+theorem meets_product (σ : Ground) (left right : UType) :
+    σ.Meets (.product left right) ↔ ¬ (σ.inst left = .float .E ∧ σ.inst right = .float .E) :=
+  Iff.rfl
+
+theorem solves_append {σ : Ground} {front rest : List Relation} :
     σ.Solves (front ++ rest) ↔ σ.Solves front ∧ σ.Solves rest := by
   simp only [Solves, List.mem_append]
   exact ⟨fun h ↦ ⟨fun c m ↦ h c (.inl m), fun c m ↦ h c (.inr m)⟩,
@@ -147,7 +159,8 @@ syntax "relations" (Lean.Parser.Tactic.location)? : tactic
 macro_rules
   | `(tactic| relations $[$loc]?) => `(tactic|
     simp only [Draft.relations, List.flatMap_cons, List.flatMap_nil, List.append_nil, solves_cons,
-      solves_append, solves_nil, Draft.ty, inst_var, inst_unit, inst_bool, inst_float, inst_prod,
+      solves_append, solves_nil, meets_sub, meets_product, Draft.ty, inst_var, inst_unit,
+      inst_bool, inst_float, inst_prod,
       inst_sum, inst_list, inst_arr, inst_general, AffinityTerm.eval] $[$loc]?)
 
 /-- The read-back of a draft node. -/
@@ -191,9 +204,11 @@ theorem context_getElem? {Γ : List UType} {Γ' : List Ty} {σ : Ground} (h : Co
 /-- Induction on drafts, with a hypothesis for every child of a node. -/
 theorem Draft.induction {P : Draft → Prop}
     (node : ∀ e t children, (∀ c ∈ children, P c) → P (.node e t children))
-    (cast : ∀ body t, P body → P (.cast body t)) (d : Draft) : P d :=
+    (cast : ∀ body t, P body → P (.cast body t))
+    (factor : ∀ body t other, P body → P (.factor body t other)) (d : Draft) : P d :=
   Draft.rec (motive_1 := P) (motive_2 := fun children ↦ ∀ c ∈ children, P c)
     (fun e t children ih ↦ node e t children ih) (fun body t ih ↦ cast body t ih)
+    (fun body t other ih ↦ factor body t other ih)
     (fun _ h ↦ nomatch h)
     (fun _ _ head tail c h ↦ (List.mem_cons.1 h).elim (· ▸ head) (tail c)) d
 
@@ -229,5 +244,6 @@ theorem program_le {ρ ρ' : AffinityVar → Affinity}
     rw [List.forall₂_map_left_iff, List.forall₂_map_right_iff]
     exact List.forall₂_same.2 ih
   | cast body t ih => rw [Draft.program, Draft.program]; exact ih
+  | factor body t other ih => rw [Draft.program, Draft.program]; exact ih
 
 end Determinize.Proof.Frontend

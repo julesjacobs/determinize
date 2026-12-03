@@ -137,7 +137,7 @@
 \DeclareLeanLink{determinization}{Determinization}{Determinize.Spec.Paper.Expr.determinize}{lean/Determinize/Spec/Syntax.lean}{122-162}
 \DeclareLeanLink{types}{Type grammar}{Determinize.Spec.Paper.Ty}{lean/Determinize/Spec/Types.lean}{25-31}
 \DeclareLeanLink{subtyping}{Subtyping}{Determinize.Spec.Paper.Ty.Sub}{lean/Determinize/Spec/Types.lean}{34-42}
-\DeclareLeanLink{typing}{Real typing}{Determinize.Spec.Paper.TypedWith, Determinize.Spec.Paper.Typed}{lean/Determinize/Spec/Syntax.lean}{211-319}
+\DeclareLeanLink{typing}{Real typing}{Determinize.Spec.Paper.Typed}{lean/Determinize/Spec/Syntax.lean}{211-289}
 \DeclareLeanLink{values}{Values}{Determinize.Spec.Paper.Expr.isValue}{lean/Determinize/Spec/Syntax.lean}{55-59}
 \DeclareLeanLink{evaluation-contexts}{Evaluation contexts}{Determinize.Spec.Paper.Action.wrap}{lean/Determinize/Spec/Semantics.lean}{23-28}
 \DeclareLeanLink{reduction}{Deterministic reduction}{Determinize.Spec.Paper.reduce}{lean/Determinize/Spec/Semantics.lean}{45-183}
@@ -145,30 +145,30 @@
 \DeclareLeanLink{primitive-distributions}{Primitive distributions}{Determinize.Spec.Paper.uniformFiber, Determinize.Spec.Paper.gaussianFiber, Determinize.Spec.Paper.poissonFiber, Determinize.Spec.Paper.exponentialFiber, Determinize.Spec.Paper.betaFiber, Determinize.Spec.Paper.gammaFiber, Determinize.Spec.Paper.bernoulliFiber, Determinize.Spec.Paper.discreteFiber}{lean/Determinize/Spec/Primitives.lean}{37-115}
 \DeclareLeanLink{domain-safety}{Domain safety}{Determinize.Spec.Paper.DomainSafe}{lean/Determinize/Spec/Semantics.lean}{217-232}
 \DeclareLeanLink{expectation-defined}{Expectation}{Determinize.Spec.HasExpectation, Determinize.Spec.extendedExpectation}{lean/Determinize/Spec/Expectation.lean}{21-34}
-\DeclareLeanLink{expectation-preservation}{Expectation preservation}{Determinize.Theorems.expectation_preservation}{lean/Determinize/Theorems.lean}{123-133}
-\DeclareLeanLink{variance-non-increase}{Variance non-increase}{Determinize.Theorems.variance_non_increase}{lean/Determinize/Theorems.lean}{135-145}
+\DeclareLeanLink{expectation-preservation}{Expectation preservation}{Determinize.Theorems.expectation_preservation}{lean/Determinize/Theorems.lean}{119-129}
+\DeclareLeanLink{variance-non-increase}{Variance non-increase}{Determinize.Theorems.variance_non_increase}{lean/Determinize/Theorems.lean}{131-141}
 \DeclareLeanLink{divergence}{Divergence}{Determinize.Spec.Paper.divergenceProbability}{lean/Determinize/Spec/Semantics.lean}{201-215}
-\DeclareLeanLink{return-or-diverge}{Return or divergence}{Determinize.Theorems.return_or_diverge}{lean/Determinize/Theorems.lean}{185-190}
-\DeclareLeanLink{output-mass}{Output-mass preservation}{Determinize.Theorems.output_mass_preservation}{lean/Determinize/Theorems.lean}{117-121}
+\DeclareLeanLink{return-or-diverge}{Return or divergence}{Determinize.Theorems.return_or_diverge}{lean/Determinize/Theorems.lean}{181-186}
+\DeclareLeanLink{output-mass}{Output-mass preservation}{Determinize.Theorems.output_mass_preservation}{lean/Determinize/Theorems.lean}{113-117}
 \DeclareLeanLink{traces}{Traces}{Determinize.Spec.Traces.Trace}{lean/Determinize/Spec/Traces/Semantics.lean}{18-27}
 \DeclareLeanLink{trace-semantics}{Refined output measures}{Determinize.Spec.Traces.traceAndOutputLaw}{lean/Determinize/Spec/Traces/Semantics.lean}{29-51}
 \DeclareLeanLink{trace-law}{Trace marginal}{Determinize.Spec.Traces.traceLaw}{lean/Determinize/Spec/Traces/Semantics.lean}{53-55}
-\DeclareLeanLink{trace-erasure}{Output marginal}{Determinize.Theorems.trace_erasure}{lean/Determinize/Theorems.lean}{70-74}
-\DeclareLeanLink{trace-soundness}{Tracewise soundness}{Determinize.Theorems.tracewise_soundness}{lean/Determinize/Theorems.lean}{90-100}
-\DeclareLeanLink{trace-variance}{Trace variance decomposition}{Determinize.Theorems.trace_variance_decomposition}{lean/Determinize/Theorems.lean}{167-181}
-\DeclareLeanLink{trace-preservation}{Trace preservation}{Determinize.Theorems.trace_preservation}{lean/Determinize/Theorems.lean}{83-88}
-\DeclareLeanLink{equality-of-total-masses}{Equality of total masses}{Determinize.Theorems.equality_of_total_masses}{lean/Determinize/Theorems.lean}{76-81}
-\DeclareLeanLink{returned-expectation-along-traces}{Expectation along traces}{Determinize.Theorems.returned_expectation_along_traces}{lean/Determinize/Theorems.lean}{102-113}
-\DeclareLeanLink{determinization-typing}{Determinization preserves typing}{Determinize.Theorems.determinization_preserves_typing}{lean/Determinize/Theorems.lean}{63-66}
-\DeclareLeanLink{convex-function-inequality}{Convex function inequality}{Determinize.Theorems.convex_function_inequality}{lean/Determinize/Theorems.lean}{147-154}
-\DeclareLeanLink{probabilistic-type-safety}{Probabilistic type safety}{Determinize.Theorems.probabilistic_type_safety}{lean/Determinize/Theorems.lean}{156-165}
+\DeclareLeanLink{trace-erasure}{Output marginal}{Determinize.Theorems.trace_erasure}{lean/Determinize/Theorems.lean}{66-70}
+\DeclareLeanLink{trace-soundness}{Tracewise soundness}{Determinize.Theorems.tracewise_soundness}{lean/Determinize/Theorems.lean}{86-96}
+\DeclareLeanLink{trace-variance}{Trace variance decomposition}{Determinize.Theorems.trace_variance_decomposition}{lean/Determinize/Theorems.lean}{163-177}
+\DeclareLeanLink{trace-preservation}{Trace preservation}{Determinize.Theorems.trace_preservation}{lean/Determinize/Theorems.lean}{79-84}
+\DeclareLeanLink{equality-of-total-masses}{Equality of total masses}{Determinize.Theorems.equality_of_total_masses}{lean/Determinize/Theorems.lean}{72-77}
+\DeclareLeanLink{returned-expectation-along-traces}{Expectation along traces}{Determinize.Theorems.returned_expectation_along_traces}{lean/Determinize/Theorems.lean}{98-109}
+\DeclareLeanLink{determinization-typing}{Determinization preserves typing}{Determinize.Theorems.determinization_preserves_typing}{lean/Determinize/Theorems.lean}{59-62}
+\DeclareLeanLink{convex-function-inequality}{Convex function inequality}{Determinize.Theorems.convex_function_inequality}{lean/Determinize/Theorems.lean}{143-150}
+\DeclareLeanLink{probabilistic-type-safety}{Probabilistic type safety}{Determinize.Theorems.probabilistic_type_safety}{lean/Determinize/Theorems.lean}{152-161}
 \DeclareLeanLink{return-probability}{Return probability}{Determinize.Spec.returnProbability}{lean/Determinize/Spec/Expectation.lean}{36-37}
 \DeclareLeanLink{returned-expectation}{Expectation conditioned on returning}{Determinize.Spec.returnedExpectation}{lean/Determinize/Spec/Expectation.lean}{44-48}
 \DeclareLeanLink{returned-variance}{Variance conditioned on returning}{Determinize.Spec.returnedVariance}{lean/Determinize/Spec/Expectation.lean}{39-52}
 \DeclareLeanLink{frontend}{Parsing and elaboration}{Determinize.Frontend.compile}{lean/Determinize/Frontend/Compile.lean}{21-27}
-\DeclareLeanLink{inference}{Inference correctness}{Determinize.Theorems.inference_correctness}{lean/Determinize/Theorems.lean}{42-52}
-\DeclareLeanLink{constraint-generation}{Constraint generation}{Determinize.Frontend.generate}{lean/Determinize/Frontend/Infer.lean}{150-231}
-\DeclareLeanLink{affinity-solving}{Mode constraint solving}{Determinize.Frontend.solveAffinities}{lean/Determinize/Frontend/Affinity.lean}{50-81}
+\DeclareLeanLink{inference}{Inference correctness}{Determinize.Theorems.inference_correctness}{lean/Determinize/Theorems.lean}{42-55}
+\DeclareLeanLink{constraint-generation}{Constraint generation}{Determinize.Frontend.generate}{lean/Determinize/Frontend/Infer.lean}{182-267}
+\DeclareLeanLink{affinity-solving}{Mode constraint solving}{Determinize.Frontend.solveAffinities}{lean/Determinize/Frontend/Affinity.lean}{51-82}
 \DeclareLeanLink{interpreter}{Floating-point interpreter}{Determinize.Runtime.runOutcome}{lean/Determinize/Runtime/Eval.lean}{135-141}
 \DeclareLeanLink{graph-construction}{Finite graph construction}{Determinize.Finite.Reward.explore}{lean/Determinize/Finite/Reward/Explore.lean}{13-69}
 \DeclareLeanLink{rational-solver}{Exact rational solver}{Determinize.Finite.Reward.solve}{lean/Determinize/Finite/Reward/Solve.lean}{80-92}
@@ -193,6 +193,6 @@
 \DeclareLeanLink{whole-program-kernel-factorization}{Combining finite-step factorizations}{Determinize.Proof.Traces.joint_normalized_fiberSound}{lean/Determinize/Proof/Traces/CompactSoundness.lean}{77-98}
 \DeclareLeanLink{whole-program-factorization}{Whole-program factorization}{Determinize.Proof.Traces.compact_normalized_fiberSound}{lean/Determinize/Proof/Traces/CompactSoundness.lean}{101-105}
 
-\DeclareLeanLink{subtype-constraint-reduction}{Subtype constraint reduction}{Determinize.Frontend.decompose}{lean/Determinize/Frontend/Infer.lean}{104-110}
+\DeclareLeanLink{subtype-constraint-reduction}{Subtype constraint reduction}{Determinize.Frontend.decompose}{lean/Determinize/Frontend/Infer.lean}{112-118}
 \DeclareLeanLink{type-shape-unification}{Type shape unification}{Determinize.Frontend.unify}{lean/Determinize/Frontend/Unify.lean}{149-174}
-\DeclareLeanLink{type-affinity-decoration}{Affinity decoration of type shapes}{Determinize.Frontend.Shape.decorate, Determinize.Frontend.UType.decorate}{lean/Determinize/Frontend/Infer.lean}{50-82}
+\DeclareLeanLink{type-affinity-decoration}{Affinity decoration of type shapes}{Determinize.Frontend.Shape.decorate, Determinize.Frontend.UType.decorate}{lean/Determinize/Frontend/Infer.lean}{58-90}

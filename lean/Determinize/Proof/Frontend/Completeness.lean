@@ -4,10 +4,10 @@ import Determinize.Proof.Frontend.Typing
 /-!
 # Completeness of generation (Lemma C)
 
-A typed completion determines a solution of the subtyping constraints of the draft: if `ê` fills
-the omitted affinities of `e` and has type `T` in a context `Γ'` above the instance of `Γ`, then
-`generate` succeeds, and the substitution extends to the fresh variables of the draft such that
-every constraint holds, the draft's type is below `T`, and the read-back program is `ê` itself.
+A typed annotation determines a solution of the constraints of the draft: if `ê` annotates `e`
+and has type `T` in a context `Γ'` above the instance of `Γ`, then `generate` succeeds, and the
+substitution extends to the fresh variables of the draft such that every constraint holds, the
+draft's type is below `T`, and the read-back program is `ê` itself.
 
 The extension is chosen from the typing derivation, one inversion lemma per constructor. The
 conclusion is robust: it holds for every substitution that agrees with the extension below the
@@ -17,7 +17,7 @@ final counter, so that the variables of later subterms can still be chosen freel
 namespace Determinize.Proof.Frontend
 open Determinize.Frontend Spec.Paper Ground
 
-/-- What Lemma C establishes about the draft `d` of a completion `ê` at the type `T`. -/
+/-- What Lemma C establishes about the draft `d` of an annotation `ê` at the type `T`. -/
 def Fits (d : Draft) (ê : Annotated) (T : Ty) (σ : Ground) : Prop :=
   σ.Solves d.relations ∧ Ty.Sub (σ.inst d.ty) T ∧ d.program σ.affinities = ê
 
@@ -51,36 +51,40 @@ theorem fresh_affinity (σ : Ground) (n : Nat) (m : Affinity) :
   ⟨σ.setAffinity n m, (Agree.refl _ _).setAffinity le_rfl m,
     fun _ h ↦ by rw [h.affinity (by omega)]; simp⟩
 
-/-- The type of a sample site that the completion samples at `m` becomes `float m`. -/
-theorem site_complete {r : Option Affinity} {m : Affinity} (hr : r = none ∨ r = some m)
+/-- The type of a sample site that the annotation samples at `m` becomes `float m`. -/
+theorem site_complete {r : Option Affinity} {m : Affinity} (hr : r = some .G → m = .G)
     (n : Nat) (σ : Ground) :
     ∃ t n₁, (site r).run n = .ok (t, n₁) ∧ n ≤ n₁ ∧ ∃ σ₁, σ.Agree n σ₁ ∧
       Robust n₁ σ₁ fun σ' ↦ σ'.inst t = .float m ∧ t.affinity σ'.affinities = m := by
-  cases r with
-  | none =>
+  have fresh : ∃ t n₁, (freshFloat).run n = .ok (t, n₁) ∧ n ≤ n₁ ∧ ∃ σ₁, σ.Agree n σ₁ ∧
+      Robust n₁ σ₁ fun σ' ↦ σ'.inst t = .float m ∧ t.affinity σ'.affinities = m := by
     refine ⟨_, _, rfl, Nat.le_succ n, σ.setAffinity n m, (Agree.refl _ _).setAffinity le_rfl m,
       fun σ' h ↦ ?_⟩
     have : σ'.affinities (.generated n) = m := by rw [h.affinity (Nat.lt_succ_self n)]; simp
     simp [UType.affinity, AffinityTerm.eval, this]
-  | some m' =>
-    simp only [reduceCtorEq, Option.some.injEq, false_or] at hr
-    subst hr
-    exact ⟨_, _, rfl, le_rfl, σ, Agree.refl _ _, fun _ _ ↦ by
-      simp [UType.affinity, AffinityTerm.eval]⟩
+  cases r with
+  | none => exact fresh
+  | some requested =>
+    cases requested with
+    | E => exact fresh
+    | G =>
+      obtain rfl := hr rfl
+      exact ⟨_, _, rfl, le_rfl, σ, Agree.refl _ _, fun _ _ ↦ by
+        simp [UType.affinity, AffinityTerm.eval, general]⟩
 
 /-- The type of a draft node. -/
 macro "draft_type" : tactic => `(tactic|
   simp only [Draft.ty, inst_var, inst_unit, inst_bool, inst_float, inst_prod, inst_sum,
     inst_list, inst_arr, inst_general, AffinityTerm.eval])
 
-/-- Split a completion that matches the input node. -/
+/-- Split an annotation of the input node. -/
 macro "invert_matches" ê:ident hm:ident : tactic => `(tactic|
-  (cases $ê:ident <;> simp only [Input.Matches, Expr.Sitewise] at $hm:ident))
+  (cases $ê:ident <;> simp only [Input.Admits, Expr.Sitewise] at $hm:ident))
 
 /-- Lemma C. -/
 theorem generate_complete : ∀ (e : Input) (Γ : List UType) (Γ' : List Ty) (n : Nat) (σ : Ground)
-    (ê : Annotated) (T : Ty), Robust n σ (Context Γ Γ') → e.Matches ê →
-    LeftTyped Γ' (interpret ê) T →
+    (ê : Annotated) (T : Ty), Robust n σ (Context Γ Γ') → e.Admits ê →
+    Typed Γ' (interpret ê) T →
     ∃ d n', (generate Γ e).run n = .ok (d, n') ∧ n ≤ n' ∧
       ∃ σ₁, σ.Agree n σ₁ ∧ Robust n' σ₁ (Fits d ê T) := by
   intro e
@@ -408,7 +412,7 @@ theorem generate_complete : ∀ (e : Input) (Γ : List UType) (Γ' : List Ty) (n
   | mul a b iha ihb =>
     intro Γ Γ' n σ ê T hΓ hm ht
     invert_matches ê hm
-    obtain ⟨m, ta, tb, sT⟩ := typed_mul_inv ht
+    obtain ⟨ma, mb, m, ta, tb, one, la, lb, sT⟩ := typed_mul_inv ht
     obtain ⟨σ₀, a₀, e₀⟩ := fresh_affinity σ n m
     obtain ⟨da, n₁, ha, le₁, σ₁, a₁, F₁⟩ :=
       iha Γ Γ' (n + 1) σ₀ _ _ (hΓ.extend a₀ (by omega)) hm.1 ta
@@ -421,7 +425,15 @@ theorem generate_complete : ∀ (e : Input) (Γ : List UType) (Γ' : List Ty) (n
     obtain ⟨Sb, sb, pb⟩ := F₂ σ' h'
     have em := e₀ σ' (a₁.step h₁ le₁)
     refine ⟨?_, ?_, ?_⟩
-    · relations; rw [em]; exact ⟨⟨sa, Sa⟩, sb, Sb⟩
+    · relations; rw [em]
+      refine ⟨⟨sa.trans la, Sa⟩, sb.trans lb, ?_, Sb⟩
+      -- A factor that is E in the draft is E in the derivation, where one factor is G.
+      rintro ⟨ea, eb⟩
+      rw [show σ'.inst da.ty = .float .E from ea] at sa
+      rw [show σ'.inst db.ty = .float .E from eb] at sb
+      cases sa
+      cases sb
+      simp at one
     · draft_type; rw [em]; exact sT
     · read_back; rw [pa, pb]
   | div a b iha ihb =>

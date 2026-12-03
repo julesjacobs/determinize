@@ -145,7 +145,7 @@ file = "tests/typing/accept/mult.det"
 suite = "typing"
 outcome = "accept"
 expected_type = "float[E]"
-affinities = ["G", "E", "E"]
+affinities = ["E", "E", "E"]
 
 [[case]]
 file = "tests/typing/accept/observe.det"
@@ -266,7 +266,7 @@ file = "examples/paper/nested-uniform-parameters.det"
 suite = "typing"
 outcome = "accept"
 expected_type = "float[E]"
-affinities = ["E", "G", "E", "E", "G", "E", "G", "E"]
+affinities = ["E", "E", "E", "E", "E", "E", "E", "E"]
 
 [[case]]
 file = "examples/paper/squared-nested-uniform.det"
@@ -294,7 +294,7 @@ file = "examples/paper/gamma-product-shape.det"
 suite = "typing"
 outcome = "accept"
 expected_type = "float[E]"
-affinities = ["E", "G", "E"]
+affinities = ["E", "E", "E"]
 
 [[case]]
 file = "examples/paper/beta-random-shape.det"

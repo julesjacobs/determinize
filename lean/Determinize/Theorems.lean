@@ -39,24 +39,20 @@ open scoped ENNReal
 
 /-! ## Affinity inference (paper, Section 3) -/
 
-/-- Inference correctness, for the typing whose product rule requires a G left factor
-(`LeftTyped`). Inference fails only when the input has no completion. Otherwise it returns a
-completion, typed at the returned type, and every completion lies below it. -/
+/-- Inference correctness. Inference returns a program that fills the omitted affinities of the
+input, is the union of typed annotations of the input, and lies above every typed annotation:
+its sites are E exactly where some typed annotation has an E. It fails only if the input has no
+typed annotation, or requests E at a site that is G in every typed annotation. -/
 theorem inference_correctness (input : Input) :
     match Frontend.infer input with
-    | .error _ => ¬ ∃ program : Annotated, Completion input program
-    | .ok (program, ty) =>
-      input.Matches program ∧
-      LeftTyped [] (interpret program) ty ∧
-      ∀ completion : Annotated, Completion input completion → AffinityLE completion program :=
+    | .error _ =>
+      (¬ ∃ annotation, Annotation input annotation) ∨
+        ∃ index : Nat, input.sites[index]? = some (some .E) ∧
+          ∀ annotation, Annotation input annotation → annotation.sites[index]? = some .G
+    | .ok (program, _) =>
+      input.Matches program ∧ UnionOfAnnotations input program ∧
+        ∀ annotation, Annotation input annotation → AffinityLE annotation program :=
   Proof.Frontend.infer_correct input
-
-/-- The symmetric product rule only adds derivations: a program typed with a G left factor in
-every product is typed. The theorems below, stated for `Typed`, hence apply to what inference
-returns. -/
-theorem left_typed_is_typed (context : List Ty) (program : Expr) (ty : Ty)
-    (typed : LeftTyped context program ty) : Typed context program ty :=
-  Proof.Paper.typed_of_leftTyped typed
 
 /-! ## Determinization (paper, appendix) -/
 
@@ -309,6 +305,14 @@ theorem rounds_of_annotations (source first : Expr) (rest : List Expr)
       Relabels source annotation ∧ Typed [] annotation (.float .E)) :
     Rounds source (rest.foldl Expr.join first).determinize :=
   Proof.Rounds.rounds_of_annotations source first rest typed
+
+/-- Inference and rounds. If inference returns a program of a float type, rounds of
+determinization lead from the program to its determinization: it has the guarantees of
+`rounds_expectation_preservation` and its companions, although it need not be typed. -/
+theorem inference_rounds (input : Input) (program : Annotated) (affinity : Affinity)
+    (inferred : Frontend.infer input = .ok (program, .float affinity)) :
+    Rounds (interpret program) (interpret program).determinize :=
+  Proof.Frontend.infer_rounds inferred
 
 /-! ## Finite models (not stated in the paper) -/
 

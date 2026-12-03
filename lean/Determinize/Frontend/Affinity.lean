@@ -9,7 +9,8 @@ between affinities in the order `G ≤ E`. Each side is a variable or an affinit
 program. A variable must be G in every solution if it lies below a G, directly or through other
 such variables; `solveAffinities` collects these variables, sets them to G and every other
 variable to E, and checks the result. `Proof/Frontend/Affinity.lean` proves that it returns the
-greatest solution, and fails exactly when there is none.
+greatest solution, and fails exactly when there is none. `leastAffinities` returns the least
+solution: the greatest one of the constraints read in the opposite order.
 -/
 
 namespace Determinize.Frontend
@@ -79,5 +80,21 @@ def solveAffinities (constraints : List (AffinityConstraint V)) : Option (V → 
   let general := forcedGeneral constraints ∅
   let ρ := fun v ↦ if v ∈ general then Affinity.G else .E
   if constraints.all fun c ↦ affinityLE (c.1.eval ρ) (c.2.eval ρ) then some ρ else none
+
+/-- The other affinity. -/
+def dualAffinity : Affinity → Affinity
+  | .G => .E
+  | .E => .G
+
+/-- The term in the opposite order: a variable stands for the other affinity. -/
+def AffinityTerm.dual : AffinityTerm V → AffinityTerm V
+  | var v => var v
+  | fixed m => fixed (dualAffinity m)
+
+/-- The least solution, E only where every solution is E; or `none` if there is no solution.
+It is the greatest solution of the constraints in the opposite order `E ≤ G`. -/
+def leastAffinities (constraints : List (AffinityConstraint V)) : Option (V → Affinity) :=
+  (solveAffinities (constraints.map fun c ↦ (c.2.dual, c.1.dual))).map
+    fun ρ v ↦ dualAffinity (ρ v)
 
 end Determinize.Frontend

@@ -110,9 +110,9 @@ local macro "zip_site₂ " sample:term " | " mean:term " | " original:term : tac
          rcases action with (_ | _) | _ <;> first | exact $sample | exact $mean)))
 
 /-- A typed program stays typed when sample sites become means. -/
-theorem typed_meansWhere {rule : Bool} {context : List Ty} {program : Expr} {ty : Ty}
-    (typed : TypedWith rule context program ty) (other : Expr) :
-    TypedWith rule context (program.meansWhere other) ty := by
+theorem typed_meansWhere {context : List Ty} {program : Expr} {ty : Ty}
+    (typed : Typed context program ty) (other : Expr) :
+    Typed context (program.meansWhere other) ty := by
   unfold Expr.meansWhere
   induction typed generalizing other with
   | sub _ sub ih => exact (ih other).sub sub
@@ -140,8 +140,8 @@ theorem typed_meansWhere {rule : Bool} {context : List Ty} {program : Expr} {ty 
   | neg h ih => zip_rule .neg (ih _) | .neg h
   | add hl hr ihl ihr => zip_rule .add (ihl _) (ihr _) | .add hl hr
   | mul hl hr ihl ihr => zip_rule .mul (ihl _) (ihr _) | .mul hl hr
-  | mulRight symmetric hl hr ihl ihr =>
-    zip_rule .mulRight symmetric (ihl _) (ihr _) | .mulRight symmetric hl hr
+  | mulRight hl hr ihl ihr =>
+    zip_rule .mulRight (ihl _) (ihr _) | .mulRight hl hr
   | div hl hr ihl ihr => zip_rule .div (ihl _) (ihr _) | .div hl hr
   | lt hl hr ihl ihr => zip_rule .lt (ihl _) (ihr _) | .lt hl hr
   | uniform hl hr ihl ihr =>

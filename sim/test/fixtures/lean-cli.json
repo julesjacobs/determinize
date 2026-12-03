@@ -938,11 +938,11 @@
         },
         "after": {
           "discrete": 0,
-          "continuous": 1
+          "continuous": 0
         }
       },
-      "annotated": "((uniform[G](0, 1) * uniform[E](1, 2)) + (3 * uniform[E](2, 3)))",
-      "determinized": "((uniform[G](0, 1) * mean_uniform(1, 2)) + (3 * mean_uniform(2, 3)))",
+      "annotated": "((uniform[E](0, 1) * uniform[E](1, 2)) + (3 * uniform[E](2, 3)))",
+      "determinized": "((mean_uniform(0, 1) * mean_uniform(1, 2)) + (3 * mean_uniform(2, 3)))",
       "runs": [
         {
           "seed": "1",
@@ -951,15 +951,15 @@
             "returned": 500,
             "samples": 500,
             "rejected": 0,
-            "mean": "8.249604",
-            "variance": "0.863048"
+            "mean": "8.204380",
+            "variance": "0.945454"
           },
           "determinized": {
             "returned": 500,
             "samples": 500,
             "rejected": 0,
-            "mean": "8.262037",
-            "variance": "0.185083"
+            "mean": "8.250000",
+            "variance": "0.000000"
           }
         },
         {
@@ -969,15 +969,15 @@
             "returned": 4,
             "samples": 4,
             "rejected": 0,
-            "mean": "9.833209",
-            "variance": "1.198703"
+            "mean": "9.259141",
+            "variance": "0.553930"
           },
           "determinized": {
             "returned": 4,
             "samples": 4,
             "rejected": 0,
-            "mean": "8.735072",
-            "variance": "0.050898"
+            "mean": "8.250000",
+            "variance": "0.000000"
           }
         }
       ]
@@ -1796,21 +1796,21 @@
         },
         "after": {
           "discrete": 0,
-          "continuous": 3
+          "continuous": 0
         }
       },
-      "annotated": "(let x0 = uniform[E]((uniform[G](0, 1) * uniform[E](0, 2)), 4) in (let x1 = uniform[E]((uniform[G](0, 1) * uniform[E](0, 2)), (gauss[G](0, 1) * gauss[E](0, 2))) in (x0 + x1)))",
-      "determinized": "(let x0 = mean_uniform((uniform[G](0, 1) * mean_uniform(0, 2)), 4) in (let x1 = mean_uniform((uniform[G](0, 1) * mean_uniform(0, 2)), (gauss[G](0, 1) * mean_gauss(0, 2))) in (x0 + x1)))",
+      "annotated": "(let x0 = uniform[E]((uniform[E](0, 1) * uniform[E](0, 2)), 4) in (let x1 = uniform[E]((uniform[E](0, 1) * uniform[E](0, 2)), (gauss[E](0, 1) * gauss[E](0, 2))) in (x0 + x1)))",
+      "determinized": "(let x0 = mean_uniform((mean_uniform(0, 1) * mean_uniform(0, 2)), 4) in (let x1 = mean_uniform((mean_uniform(0, 1) * mean_uniform(0, 2)), (mean_gauss(0, 1) * mean_gauss(0, 2))) in (x0 + x1)))",
       "runs": [
         {
           "seed": "1",
           "samples": 500,
           "source": {
-            "returned": 136,
+            "returned": 156,
             "samples": 500,
             "rejected": 0,
-            "mean": "2.985412",
-            "variance": "1.644519",
+            "mean": "2.924045",
+            "variance": "1.771431",
             "firstFailure": "uniform requires lower ≤ upper"
           },
           "determinized": {
@@ -1824,11 +1824,11 @@
           "seed": "18446744073709551614",
           "samples": 4,
           "source": {
-            "returned": 2,
+            "returned": 3,
             "samples": 4,
             "rejected": 0,
-            "mean": "6.413715",
-            "variance": "0.469916",
+            "mean": "4.096624",
+            "variance": "0.615467",
             "firstFailure": "uniform requires lower ≤ upper"
           },
           "determinized": {
@@ -2012,11 +2012,11 @@
         },
         "after": {
           "discrete": 0,
-          "continuous": 1
+          "continuous": 0
         }
       },
-      "annotated": "gamma[E]((uniform[G](0, 1) * uniform[E](0, 1)), 1)",
-      "determinized": "mean_gamma((uniform[G](0, 1) * mean_uniform(0, 1)), 1)",
+      "annotated": "gamma[E]((uniform[E](0, 1) * uniform[E](0, 1)), 1)",
+      "determinized": "mean_gamma((mean_uniform(0, 1) * mean_uniform(0, 1)), 1)",
       "runs": [
         {
           "seed": "1",
@@ -2025,15 +2025,15 @@
             "returned": 500,
             "samples": 500,
             "rejected": 0,
-            "mean": "0.257606",
-            "variance": "0.272089"
+            "mean": "0.256800",
+            "variance": "0.308622"
           },
           "determinized": {
             "returned": 500,
             "samples": 500,
             "rejected": 0,
-            "mean": "0.254012",
-            "variance": "0.020565"
+            "mean": "0.250000",
+            "variance": "0.000000"
           }
         },
         {
@@ -2043,15 +2043,15 @@
             "returned": 4,
             "samples": 4,
             "rejected": 0,
-            "mean": "0.931654",
-            "variance": "0.208382"
+            "mean": "0.364445",
+            "variance": "0.155763"
           },
           "determinized": {
             "returned": 4,
             "samples": 4,
             "rejected": 0,
-            "mean": "0.411691",
-            "variance": "0.005655"
+            "mean": "0.250000",
+            "variance": "0.000000"
           }
         }
       ]

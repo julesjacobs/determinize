@@ -13,14 +13,6 @@ namespace Determinize.Proof.Paper
 open MeasureTheory ProbabilityTheory
 open Determinize.Spec.Paper
 
-/-- The symmetric product rule only adds derivations. -/
-theorem typed_of_leftTyped {context : List Ty} {expression : Expr} {ty : Ty}
-    (typed : LeftTyped context expression ty) : Typed context expression ty := by
-  induction typed
-  case mulRight symmetric _ _ _ _ => cases symmetric
-  case sub sub ih => exact ih.sub sub
-  all_goals aesop (add unsafe constructors TypedWith)
-
 namespace Typing
 
 theorem hasVar_prepend (h : HasVar suffix index ty) :
@@ -134,9 +126,9 @@ theorem typed_shift (h : Typed (before ++ suffix) expression ty) :
     rw [Expr.shift, Expr.mapVars]
     exact .add (ihl (before := before) (suffix := suffix) hcontext)
       (ihr (before := before) (suffix := suffix) hcontext)
-  | mulRight symmetric hl hr ihl ihr =>
+  | mulRight hl hr ihl ihr =>
     rw [Expr.shift, Expr.mapVars]
-    exact .mulRight symmetric (ihl (before := before) (suffix := suffix) hcontext)
+    exact .mulRight (ihl (before := before) (suffix := suffix) hcontext)
       (ihr (before := before) (suffix := suffix) hcontext)
   | mul hl hr ihl ihr =>
     rw [Expr.shift, Expr.mapVars]
@@ -319,9 +311,9 @@ theorem typed_substAt (h : Typed (before ++ binder :: suffix) expression ty)
     rw [Expr.substAt, Expr.mapVars]
     exact .add (ihl replacementTyped (before := before) (suffix := suffix) hcontext)
       (ihr replacementTyped (before := before) (suffix := suffix) hcontext)
-  | mulRight symmetric hl hr ihl ihr =>
+  | mulRight hl hr ihl ihr =>
     rw [Expr.substAt, Expr.mapVars]
-    exact .mulRight symmetric (ihl replacementTyped (before := before) (suffix := suffix) hcontext)
+    exact .mulRight (ihl replacementTyped (before := before) (suffix := suffix) hcontext)
       (ihr replacementTyped (before := before) (suffix := suffix) hcontext)
   | mul hl hr ihl ihr =>
     rw [Expr.substAt, Expr.mapVars]
@@ -658,7 +650,7 @@ theorem reduce_typed_closed
     by_cases valueCondition : value.isValue = true
     · simp only [valueCondition, ↓reduceIte]
       rcases typed_real_value valueTyped valueCondition with ⟨coordinate, rfl⟩
-      simpa using ActionTyped.next (TypedWith.real (value := -coordinate))
+      simpa using ActionTyped.next (Typed.real (value := -coordinate))
     · simp only [valueCondition]
       exact (ih rfl).wrap fun next nextTyped ↦ .neg nextTyped
   | add leftTyped rightTyped ihl ihr =>
@@ -676,7 +668,7 @@ theorem reduce_typed_closed
         exact (ihr rfl).wrap fun next nextTyped ↦ .add leftTyped nextTyped
     · simp only [leftValue]
       exact (ihl rfl).wrap fun next nextTyped ↦ .add nextTyped rightTyped
-  | mulRight symmetric leftTyped rightTyped ihl ihr =>
+  | mulRight leftTyped rightTyped ihl ihr =>
     cases hcontext
     rename_i left affinity right
     rw [MeasurableActionFamily.reduce_mul_eq]
@@ -688,9 +680,9 @@ theorem reduce_typed_closed
         rcases typed_real_value rightTyped rightValue with ⟨right, rfl⟩
         exact .next .real
       · simp only [rightValue]
-        exact (ihr rfl).wrap fun next nextTyped ↦ .mulRight symmetric leftTyped nextTyped
+        exact (ihr rfl).wrap fun next nextTyped ↦ .mulRight leftTyped nextTyped
     · simp only [leftValue]
-      exact (ihl rfl).wrap fun next nextTyped ↦ .mulRight symmetric nextTyped rightTyped
+      exact (ihl rfl).wrap fun next nextTyped ↦ .mulRight nextTyped rightTyped
   | mul leftTyped rightTyped ihl ihr =>
     cases hcontext
     rename_i left right affinity

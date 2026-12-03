@@ -10,20 +10,24 @@ accepted differences follow. [Open issues](../OPEN_ISSUES.md) lists the remainin
 
 ## Open
 
-### 0. The product rule is symmetric in Lean's typing, not in the paper or in inference
+### 0. The product rule is symmetric in Lean, not in the paper
 
-- **Paper:** a product requires a left factor of type `real^G`.
-- **Lean:** `Typed` also has the mirrored rule (`TypedWith.mulRight`): one factor is G,
-  whichever. All soundness theorems are proved for it. Under it a greatest typed annotation
-  need not exist (`uniform(0, 1) * uniform(1, 2)`), so `Spec/Rounds.lean` defines rounds of
-  annotating and determinizing, and `Theorems.rounds_*` extend the soundness theorems to
-  them. `Theorems.rounds_of_annotations`: rounds reach the means of every site that is E in
-  some typed annotation. Lean's inference and `Theorems.inference_correctness` still use the
-  paper's rule (`LeftTyped`). The simulator's inference computes the union of the typed
-  annotations directly: a site whose mode variable reaches both factors of a product stays G.
-- **Options:** adopt the symmetric rule and rounds in the paper, and port the simulator's
-  inference to Lean with a proof that its result is such a union; or keep the paper's rule and
-  mention the symmetric one as an extension.
+- **Paper:** a product requires a left factor of type `real^G`, and inference returns the
+  greatest completion.
+- **Lean:** `Typed` also has the mirrored rule (`Typed.mulRight`): one factor is G, whichever.
+  All soundness theorems are proved for it. Under it a greatest typed annotation need not
+  exist (`uniform(0, 1) * uniform(1, 2)`), so `Spec/Rounds.lean` defines rounds of annotating
+  and determinizing, and `Theorems.rounds_*` extend the soundness theorems to them.
+  `Frontend.infer` returns the union of the typed annotations (`Theorems.inference_correctness`),
+  which rounds reach (`Theorems.inference_rounds`); the returned program need not be typed
+  itself. The simulator's inference computes the same program.
+- **As typing rules:** the union is what a type system with sets of sites in place of the two
+  affinities accepts: `real^D` for a set `D` of sample sites, `real^∅` for G, an E draw at
+  site `ℓ` with parameters of type `real^D` of type `real^(D ∪ {ℓ})`, and a product of
+  `real^D₁` and `real^D₂` typed `real^(D₁ ∪ D₂)` if `D₁ ∩ D₂ = ∅`. This system is not
+  formalized; Lean states the union directly.
+- **Options:** adopt the symmetric rule in the paper, with rounds or with the set-indexed
+  types; or keep the paper's rule and mention the symmetric one as an extension.
 
 ### 1. The Gaussian random walk in the introduction returns a list
 
