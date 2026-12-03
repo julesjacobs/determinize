@@ -74,7 +74,7 @@ theorem infer_ok {input : Input} {program : Annotated} {ty : Ty} :
 theorem solveInput_typed {input : Input} {s : Solution} (h : solveInput input = .ok s)
     (v : Nat → Ty) :
     input.Matches (s.draft.program s.affinities) ∧
-      Typed [] (interpret (s.draft.program s.affinities))
+      LeftTyped [] (interpret (s.draft.program s.affinities))
         ((s.draft.ty.decorate s.shapes).instantiate v s.affinities) := by
   obtain ⟨n', hg, hu, ha⟩ := solveInput_ok h
   let σ : Ground := ⟨fun α ↦ ((UType.var α).decorate s.shapes).instantiate v s.affinities,
@@ -96,7 +96,7 @@ theorem solveInput_typed {input : Input} {s : Solution} (h : solveInput input = 
 
 /-- A typed completion determines a solution of inference above it. -/
 theorem solveInput_complete {input : Input} {completion : Annotated} {T : Ty}
-    (hm : input.Matches completion) (ht : Typed [] (interpret completion) T) :
+    (hm : input.Matches completion) (ht : LeftTyped [] (interpret completion) T) :
     ∃ s, solveInput input = .ok s ∧ AffinityLE completion (s.draft.program s.affinities) := by
   -- Lemma C: the completion solves the subtyping constraints.
   obtain ⟨d, n', hg, -, σ₁, -, F⟩ := generate_complete input [] [] 0 ⟨fun _ ↦ .unit, fun _ ↦ .G⟩
@@ -134,7 +134,7 @@ theorem infer_correct (input : Input) :
     | .error _ => ¬ ∃ program : Annotated, Completion input program
     | .ok (program, ty) =>
       input.Matches program ∧
-      Typed [] (interpret program) ty ∧
+      LeftTyped [] (interpret program) ty ∧
       ∀ completion : Annotated, Completion input completion → AffinityLE completion program := by
   split
   · rintro ⟨completion, hm, T, ht⟩

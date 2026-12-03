@@ -1321,6 +1321,36 @@ theorem symbolicReduce_targetRealize
         (context_realize := by intros; simp only [realize, Expr.determinize])
         (lifted_realize := by intros; simp only [realize, Expr.determinize, realize_weakenSamples]),
         ihl environment]
+  | mulEG leftTyped rightTyped ihl ihr =>
+    rename_i context' left right
+    rw [realize, Expr.determinize, MeasurableActionFamily.reduce_mul_eq, determinize_isValue,
+      realize_isValue,
+      symbolicReduce.eq_def]
+    by_cases leftValue : left.isValue = true
+    · simp only [leftValue, ↓reduceIte]
+      by_cases rightValue : right.isValue = true
+      · simp only [rightValue, ↓reduceIte]
+        obtain ⟨x, rfl⟩ := wellTyped_real_value leftTyped leftValue
+        obtain ⟨y, rfl⟩ := wellTyped_real_value rightTyped rightValue
+        rcases y with ⟨y0, yc⟩
+        have rightZero : yc = 0 := wellTyped_realG_coefficients rightTyped
+        obtain ⟨result, product⟩ :=
+          Affine.mul?_eq_some_of_right (left := x) (right := (y0, yc)) rightZero
+        simp [affineValue?, product, targetRealize, realize, Expr.determinize,
+          Expr.isValue, realValue?, Affine.eval_mul_of_eq_some product]
+      · simp only [rightValue, Bool.false_eq_true, ↓reduceIte]
+        rw [targetRealize_wrap
+          (ExprContext := fun next ↦ .mul ((left.realize environment).determinize) next)
+          (context_realize := by intros; simp only [realize, Expr.determinize])
+          (lifted_realize := by
+            intros; simp only [realize, Expr.determinize, realize_weakenSamples]),
+          ihr environment, determinize_isValue, realize_isValue, ite_eq_right rightValue]
+    · simp only [leftValue, Bool.false_eq_true, ↓reduceIte]
+      rw [targetRealize_wrap
+        (ExprContext := fun next ↦ .mul next ((right.realize environment).determinize))
+        (context_realize := by intros; simp only [realize, Expr.determinize])
+        (lifted_realize := by intros; simp only [realize, Expr.determinize, realize_weakenSamples]),
+        ihl environment]
   | mulGE leftTyped rightTyped ihl ihr =>
     rename_i context' left right
     rw [realize, Expr.determinize, MeasurableActionFamily.reduce_mul_eq, determinize_isValue,

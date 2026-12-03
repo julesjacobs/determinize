@@ -80,7 +80,7 @@ macro "invert_matches" ê:ident hm:ident : tactic => `(tactic|
 /-- Lemma C. -/
 theorem generate_complete : ∀ (e : Input) (Γ : List UType) (Γ' : List Ty) (n : Nat) (σ : Ground)
     (ê : Annotated) (T : Ty), Robust n σ (Context Γ Γ') → e.Matches ê →
-    Typed Γ' (interpret ê) T →
+    LeftTyped Γ' (interpret ê) T →
     ∃ d n', (generate Γ e).run n = .ok (d, n') ∧ n ≤ n' ∧
       ∃ σ₁, σ.Agree n σ₁ ∧ Robust n' σ₁ (Fits d ê T) := by
   intro e

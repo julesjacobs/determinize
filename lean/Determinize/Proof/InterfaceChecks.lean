@@ -53,7 +53,7 @@ def capturedSample : Expr :=
     (.app (.lam (.add (.bvar 1) (.bvar 0))) (.real 2))
 
 example : Typed [] capturedSample (.float .E) := by
-  apply Typed.letE
+  apply TypedWith.letE
   · exact .uniform .real .real
   · exact .app (.lam (.add (.bvar (.tail .head)) (.bvar .head))) .real
 

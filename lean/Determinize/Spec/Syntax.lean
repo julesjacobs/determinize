@@ -208,81 +208,118 @@ inductive HasVar : List Ty → Nat → Ty → Prop
   | head : HasVar (ty :: context) 0 ty
   | tail : HasVar context index ty → HasVar (head :: context) (index + 1) ty
 
-/-- Core typing with affinity-annotated sample sites and silent structural subtyping. -/
-inductive Typed : List Ty → Expr → Ty → Prop
-  | bvar : HasVar context index ty → Typed context (.bvar index) ty
-  | reject : Typed context .reject ty
-  | unit : Typed context .unit .unit
-  | bool : Typed context (.bool value) .bool
-  | real : Typed context (.real value) (.float affinity)
-  | lam : Typed (argument :: context) body result →
-      Typed context (.lam body) (.arr argument result)
-  | fix : Typed (argument :: .arr argument result :: context) body result →
-      Typed context (.fix body) (.arr argument result)
-  | app : Typed context function (.arr argument result) → Typed context operand argument →
-      Typed context (.app function operand) result
-  | pair : Typed context left leftTy → Typed context right rightTy →
-      Typed context (.pair left right) (.prod leftTy rightTy)
-  | fst : Typed context pair (.prod leftTy rightTy) → Typed context (.fst pair) leftTy
-  | snd : Typed context pair (.prod leftTy rightTy) → Typed context (.snd pair) rightTy
-  | inl : Typed context operand leftTy →
-      Typed context (.inl operand) (.sum leftTy rightTy)
-  | inr : Typed context operand rightTy →
-      Typed context (.inr operand) (.sum leftTy rightTy)
-  | matchSum : Typed context scrutinee (.sum leftTy rightTy) →
-      Typed (leftTy :: context) left result → Typed (rightTy :: context) right result →
-      Typed context (.matchSum scrutinee left right) result
-  | nil : Typed context .nil (.list element)
-  | cons : Typed context head element → Typed context tail (.list element) →
-      Typed context (.cons head tail) (.list element)
-  | matchList : Typed context scrutinee (.list element) → Typed context nilCase result →
-      Typed (element :: .list element :: context) consCase result →
-      Typed context (.matchList scrutinee nilCase consCase) result
-  | ite : Typed context condition .bool → Typed context thenBranch result →
-      Typed context elseBranch result → Typed context (.ite condition thenBranch elseBranch) result
-  | letE : Typed context value valueTy → Typed (valueTy :: context) body result →
-      Typed context (.letE value body) result
-  | sub : Typed context value a → Ty.Sub a b → Typed context value b
-  | neg : Typed context operand (.float affinity) → Typed context (.neg operand) (.float affinity)
-  | add : Typed context left (.float affinity) → Typed context right (.float affinity) →
-      Typed context (.add left right) (.float affinity)
-  | mul : Typed context left (.float .G) → Typed context right (.float affinity) →
-      Typed context (.mul left right) (.float affinity)
-  | div : Typed context left (.float affinity) → Typed context right (.float .G) →
-      Typed context (.div left right) (.float affinity)
-  | lt : Typed context left (.float .G) → Typed context right (.float .G) →
-      Typed context (.lt left right) .bool
-  | uniform : Typed context lower (.float affinity) → Typed context upper (.float affinity) →
-      Typed context (.uniform (.sample affinity) lower upper) (.float affinity)
-  | uniformMean : Typed context lower (.float affinity) → Typed context upper (.float affinity) →
-      Typed context (.uniform .mean lower upper) (.float affinity)
-  | gaussian : Typed context mean (.float affinity) → Typed context variance (.float .G) →
-      Typed context (.gaussian (.sample affinity) mean variance) (.float affinity)
-  | gaussianMean : Typed context mean (.float affinity) → Typed context variance (.float .G) →
-      Typed context (.gaussian .mean mean variance) (.float affinity)
-  | poisson : Typed context rate (.float affinity) →
-      Typed context (.poisson (.sample affinity) rate) (.float affinity)
-  | poissonMean : Typed context rate (.float affinity) →
-      Typed context (.poisson .mean rate) (.float affinity)
-  | discrete : Typed context probabilities (.list (.float affinity)) →
-      Typed context (.discrete (.sample affinity) probabilities) (.float affinity)
-  | discreteMean : Typed context probabilities (.list (.float affinity)) →
-      Typed context (.discrete .mean probabilities) (.float affinity)
-  | bernoulli : Typed context probability (.float affinity) →
-      Typed context (.bernoulli (.sample affinity) probability) (.float affinity)
-  | bernoulliMean : Typed context probability (.float affinity) →
-      Typed context (.bernoulli .mean probability) (.float affinity)
-  | exponential : Typed context rate (.float .G) →
-      Typed context (.exponential (.sample affinity) rate) (.float affinity)
-  | exponentialMean : Typed context rate (.float .G) →
-      Typed context (.exponential .mean rate) (.float affinity)
-  | beta : Typed context alpha (.float .G) → Typed context beta (.float .G) →
-      Typed context (.beta (.sample affinity) alpha beta) (.float affinity)
-  | betaMean : Typed context alpha (.float .G) → Typed context beta (.float .G) →
-      Typed context (.beta .mean alpha beta) (.float affinity)
-  | gamma : Typed context shape (.float affinity) → Typed context rate (.float .G) →
-      Typed context (.gamma (.sample affinity) shape rate) (.float affinity)
-  | gammaMean : Typed context shape (.float affinity) → Typed context rate (.float .G) →
-      Typed context (.gamma .mean shape rate) (.float affinity)
+/-- Core typing with affinity-annotated sample sites and silent structural subtyping.
+
+The parameter selects the product rules. Every system has `mul`, whose left factor is G. With
+`symmetric = true` there is also `mulRight`, whose right factor is G: a product then needs one
+G factor, whichever. `Typed` is the symmetric system and `LeftTyped` the one without
+`mulRight`. -/
+inductive TypedWith (symmetric : Bool) : List Ty → Expr → Ty → Prop
+  | bvar : HasVar context index ty → TypedWith symmetric context (.bvar index) ty
+  | reject : TypedWith symmetric context .reject ty
+  | unit : TypedWith symmetric context .unit .unit
+  | bool : TypedWith symmetric context (.bool value) .bool
+  | real : TypedWith symmetric context (.real value) (.float affinity)
+  | lam : TypedWith symmetric (argument :: context) body result →
+      TypedWith symmetric context (.lam body) (.arr argument result)
+  | fix : TypedWith symmetric (argument :: .arr argument result :: context) body result →
+      TypedWith symmetric context (.fix body) (.arr argument result)
+  | app : TypedWith symmetric context function (.arr argument result) →
+      TypedWith symmetric context operand argument →
+      TypedWith symmetric context (.app function operand) result
+  | pair : TypedWith symmetric context left leftTy → TypedWith symmetric context right rightTy →
+      TypedWith symmetric context (.pair left right) (.prod leftTy rightTy)
+  | fst : TypedWith symmetric context pair (.prod leftTy rightTy) →
+      TypedWith symmetric context (.fst pair) leftTy
+  | snd : TypedWith symmetric context pair (.prod leftTy rightTy) →
+      TypedWith symmetric context (.snd pair) rightTy
+  | inl : TypedWith symmetric context operand leftTy →
+      TypedWith symmetric context (.inl operand) (.sum leftTy rightTy)
+  | inr : TypedWith symmetric context operand rightTy →
+      TypedWith symmetric context (.inr operand) (.sum leftTy rightTy)
+  | matchSum : TypedWith symmetric context scrutinee (.sum leftTy rightTy) →
+      TypedWith symmetric (leftTy :: context) left result →
+      TypedWith symmetric (rightTy :: context) right result →
+      TypedWith symmetric context (.matchSum scrutinee left right) result
+  | nil : TypedWith symmetric context .nil (.list element)
+  | cons : TypedWith symmetric context head element →
+      TypedWith symmetric context tail (.list element) →
+      TypedWith symmetric context (.cons head tail) (.list element)
+  | matchList : TypedWith symmetric context scrutinee (.list element) →
+      TypedWith symmetric context nilCase result →
+      TypedWith symmetric (element :: .list element :: context) consCase result →
+      TypedWith symmetric context (.matchList scrutinee nilCase consCase) result
+  | ite : TypedWith symmetric context condition .bool →
+      TypedWith symmetric context thenBranch result →
+      TypedWith symmetric context elseBranch result →
+      TypedWith symmetric context (.ite condition thenBranch elseBranch) result
+  | letE : TypedWith symmetric context value valueTy →
+      TypedWith symmetric (valueTy :: context) body result →
+      TypedWith symmetric context (.letE value body) result
+  | sub : TypedWith symmetric context value a → Ty.Sub a b → TypedWith symmetric context value b
+  | neg : TypedWith symmetric context operand (.float affinity) →
+      TypedWith symmetric context (.neg operand) (.float affinity)
+  | add : TypedWith symmetric context left (.float affinity) →
+      TypedWith symmetric context right (.float affinity) →
+      TypedWith symmetric context (.add left right) (.float affinity)
+  | mul : TypedWith symmetric context left (.float .G) →
+      TypedWith symmetric context right (.float affinity) →
+      TypedWith symmetric context (.mul left right) (.float affinity)
+  | mulRight : symmetric = true → TypedWith symmetric context left (.float affinity) →
+      TypedWith symmetric context right (.float .G) →
+      TypedWith symmetric context (.mul left right) (.float affinity)
+  | div : TypedWith symmetric context left (.float affinity) →
+      TypedWith symmetric context right (.float .G) →
+      TypedWith symmetric context (.div left right) (.float affinity)
+  | lt : TypedWith symmetric context left (.float .G) →
+      TypedWith symmetric context right (.float .G) →
+      TypedWith symmetric context (.lt left right) .bool
+  | uniform : TypedWith symmetric context lower (.float affinity) →
+      TypedWith symmetric context upper (.float affinity) →
+      TypedWith symmetric context (.uniform (.sample affinity) lower upper) (.float affinity)
+  | uniformMean : TypedWith symmetric context lower (.float affinity) →
+      TypedWith symmetric context upper (.float affinity) →
+      TypedWith symmetric context (.uniform .mean lower upper) (.float affinity)
+  | gaussian : TypedWith symmetric context mean (.float affinity) →
+      TypedWith symmetric context variance (.float .G) →
+      TypedWith symmetric context (.gaussian (.sample affinity) mean variance) (.float affinity)
+  | gaussianMean : TypedWith symmetric context mean (.float affinity) →
+      TypedWith symmetric context variance (.float .G) →
+      TypedWith symmetric context (.gaussian .mean mean variance) (.float affinity)
+  | poisson : TypedWith symmetric context rate (.float affinity) →
+      TypedWith symmetric context (.poisson (.sample affinity) rate) (.float affinity)
+  | poissonMean : TypedWith symmetric context rate (.float affinity) →
+      TypedWith symmetric context (.poisson .mean rate) (.float affinity)
+  | discrete : TypedWith symmetric context probabilities (.list (.float affinity)) →
+      TypedWith symmetric context (.discrete (.sample affinity) probabilities) (.float affinity)
+  | discreteMean : TypedWith symmetric context probabilities (.list (.float affinity)) →
+      TypedWith symmetric context (.discrete .mean probabilities) (.float affinity)
+  | bernoulli : TypedWith symmetric context probability (.float affinity) →
+      TypedWith symmetric context (.bernoulli (.sample affinity) probability) (.float affinity)
+  | bernoulliMean : TypedWith symmetric context probability (.float affinity) →
+      TypedWith symmetric context (.bernoulli .mean probability) (.float affinity)
+  | exponential : TypedWith symmetric context rate (.float .G) →
+      TypedWith symmetric context (.exponential (.sample affinity) rate) (.float affinity)
+  | exponentialMean : TypedWith symmetric context rate (.float .G) →
+      TypedWith symmetric context (.exponential .mean rate) (.float affinity)
+  | beta : TypedWith symmetric context alpha (.float .G) →
+      TypedWith symmetric context beta (.float .G) →
+      TypedWith symmetric context (.beta (.sample affinity) alpha beta) (.float affinity)
+  | betaMean : TypedWith symmetric context alpha (.float .G) →
+      TypedWith symmetric context beta (.float .G) →
+      TypedWith symmetric context (.beta .mean alpha beta) (.float affinity)
+  | gamma : TypedWith symmetric context shape (.float affinity) →
+      TypedWith symmetric context rate (.float .G) →
+      TypedWith symmetric context (.gamma (.sample affinity) shape rate) (.float affinity)
+  | gammaMean : TypedWith symmetric context shape (.float affinity) →
+      TypedWith symmetric context rate (.float .G) →
+      TypedWith symmetric context (.gamma .mean shape rate) (.float affinity)
+
+/-- Typing with the symmetric product rule: a product needs one G factor, whichever. -/
+abbrev Typed : List Ty → Expr → Ty → Prop := TypedWith true
+
+/-- Typing whose only product rule requires a G left factor. Affinity inference
+(`Spec/Inference.lean`) is stated for this system. -/
+abbrev LeftTyped : List Ty → Expr → Ty → Prop := TypedWith false
 
 end Determinize.Spec.Paper

@@ -67,6 +67,8 @@ import Determinize.Proof.RewardModel.Safety
 import Determinize.Proof.RewardModel.Soundness
 import Determinize.Proof.RewardModel.Stack
 import Determinize.Proof.RewardModel.Translation
+import Determinize.Proof.Rounds.Relabel
+import Determinize.Proof.Rounds.Soundness
 import Determinize.Proof.Semantics.Cumulative
 import Determinize.Proof.Semantics.ExpressionSpace
 import Determinize.Proof.Semantics.Internal

@@ -10,6 +10,21 @@ accepted differences follow. [Open issues](../OPEN_ISSUES.md) lists the remainin
 
 ## Open
 
+### 0. The product rule is symmetric in Lean's typing, not in the paper or in inference
+
+- **Paper:** a product requires a left factor of type `real^G`.
+- **Lean:** `Typed` also has the mirrored rule (`TypedWith.mulRight`): one factor is G,
+  whichever. All soundness theorems are proved for it. Under it a greatest typed annotation
+  need not exist (`uniform(0, 1) * uniform(1, 2)`), so `Spec/Rounds.lean` defines rounds of
+  annotating and determinizing, and `Theorems.rounds_*` extend the soundness theorems to
+  them. `Theorems.rounds_of_annotations`: rounds reach the means of every site that is E in
+  some typed annotation. Lean's inference and `Theorems.inference_correctness` still use the
+  paper's rule (`LeftTyped`). The simulator's inference computes the union of the typed
+  annotations directly: a site whose mode variable reaches both factors of a product stays G.
+- **Options:** adopt the symmetric rule and rounds in the paper, and port the simulator's
+  inference to Lean with a proof that its result is such a union; or keep the paper's rule and
+  mention the symmetric one as an extension.
+
 ### 1. The Gaussian random walk in the introduction returns a list
 
 - **Paper:** the introduction presents determinization on a Gaussian random walk whose result

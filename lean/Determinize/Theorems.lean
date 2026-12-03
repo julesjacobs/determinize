@@ -10,6 +10,7 @@ import Determinize.Proof.Traces.ConditionalLaw
 import Determinize.Proof.Normalization
 import Determinize.Proof.FiniteModel.Termination
 import Determinize.Proof.RewardModel.FiniteIntegrability
+import Determinize.Proof.Rounds.Soundness
 import Mathlib.Analysis.Convex.Function
 import Mathlib.Probability.Kernel.Disintegration.StandardBorel
 import Mathlib.Probability.Moments.Variance
@@ -38,16 +39,24 @@ open scoped ENNReal
 
 /-! ## Affinity inference (paper, Section 3) -/
 
-/-- Inference correctness. Inference fails only when the input has no completion. Otherwise it
-returns a completion, typed at the returned type, and every completion lies below it. -/
+/-- Inference correctness, for the typing whose product rule requires a G left factor
+(`LeftTyped`). Inference fails only when the input has no completion. Otherwise it returns a
+completion, typed at the returned type, and every completion lies below it. -/
 theorem inference_correctness (input : Input) :
     match Frontend.infer input with
     | .error _ => ¬ ∃ program : Annotated, Completion input program
     | .ok (program, ty) =>
       input.Matches program ∧
-      Typed [] (interpret program) ty ∧
+      LeftTyped [] (interpret program) ty ∧
       ∀ completion : Annotated, Completion input completion → AffinityLE completion program :=
   Proof.Frontend.infer_correct input
+
+/-- The symmetric product rule only adds derivations: a program typed with a G left factor in
+every product is typed. The theorems below, stated for `Typed`, hence apply to what inference
+returns. -/
+theorem left_typed_is_typed (context : List Ty) (program : Expr) (ty : Ty)
+    (typed : LeftTyped context program ty) : Typed context program ty :=
+  Proof.Paper.typed_of_leftTyped typed
 
 /-! ## Determinization (paper, appendix) -/
 
@@ -221,6 +230,85 @@ theorem determinized_output_law (program : Expr)
       (traceLaw program).map fun trace ↦
         ∫ value : ℝ, value ∂(traceAndOutputLaw program).condKernel trace :=
   Proof.Traces.determinized_output_law program typed safe
+
+/-! ## Repeated determinization (not stated in the paper)
+
+With the symmetric product rule a program need not have a greatest typed annotation. Rounds of
+annotating and determinizing take its place (`Spec/Rounds.lean`). -/
+
+/-- The semantics does not depend on the affinities of samples: two annotations of one program
+have the same output law and divergence probability, and one is domain-safe when the other
+is. -/
+theorem relabelling_preserves_semantics (left right : Expr) (same : Relabels left right) :
+    bigStepMeasure left = bigStepMeasure right ∧
+      divergenceProbability left = divergenceProbability right ∧
+      (DomainSafe left ↔ DomainSafe right) :=
+  ⟨Proof.Rounds.relabels_bigStepMeasure_eq same,
+    Proof.Rounds.relabels_divergenceProbability_eq same,
+    Proof.Rounds.relabels_domainSafe_iff same⟩
+
+/-- `probabilistic_type_safety` for rounds: the target is domain-safe, and returns, and
+diverges, with the same probabilities as the source. -/
+theorem rounds_probabilistic_type_safety (source target : Expr) (rounds : Rounds source target)
+    (safe : DomainSafe source) :
+    DomainSafe target ∧
+      returnProbability target = returnProbability source ∧
+      divergenceProbability target = divergenceProbability source :=
+  have sound := Proof.Rounds.rounds_sound rounds safe
+  ⟨sound.safe, sound.mass, sound.divergence⟩
+
+/-- `expectation_preservation` for rounds. -/
+theorem rounds_expectation_preservation (source target : Expr) (rounds : Rounds source target)
+    (safe : DomainSafe source) (positive : 0 < returnProbability source)
+    (defined : HasExpectation (bigStepMeasure source)) :
+    0 < returnProbability target ∧
+      HasExpectation (bigStepMeasure target) ∧
+      returnedExpectation target = returnedExpectation source :=
+  have sound := Proof.Rounds.rounds_sound rounds safe
+  ⟨sound.mass ▸ positive, sound.expectation positive defined⟩
+
+/-- `variance_non_increase` for rounds. -/
+theorem rounds_variance_non_increase (source target : Expr) (rounds : Rounds source target)
+    (safe : DomainSafe source) (positive : 0 < returnProbability source)
+    (moment : MemLp id 2 (bigStepMeasure source)) :
+    0 < returnProbability target ∧
+      MemLp id 2 (bigStepMeasure target) ∧
+      returnedVariance target ≤ returnedVariance source :=
+  have sound := Proof.Rounds.rounds_sound rounds safe
+  ⟨sound.mass ▸ positive, sound.variance positive moment⟩
+
+/-- `convex_function_inequality` for rounds. -/
+theorem rounds_convex_function_inequality (source target : Expr) (rounds : Rounds source target)
+    (safe : DomainSafe source)
+    (φ : ℝ → ℝ) (convex : ConvexOn ℝ Set.univ φ) (nonneg : ∀ value, 0 ≤ φ value) :
+    ∫⁻ value, ENNReal.ofReal (φ value) ∂bigStepMeasure target ≤
+      ∫⁻ value, ENNReal.ofReal (φ value) ∂bigStepMeasure source :=
+  (Proof.Rounds.rounds_sound rounds safe).convex φ convex nonneg
+
+/-- A typed program stays typed when sample sites become means: a mean is typed by the premises
+of its sample. `program.meansWhere other` has the mean at every site that is an E sample in
+`other`, for any `other`. -/
+theorem means_preserve_typing (context : List Ty) (program other : Expr) (ty : Ty)
+    (typed : Typed context program ty) : Typed context (program.meansWhere other) ty :=
+  Proof.Rounds.typed_meansWhere typed other
+
+/-- Determinizing one annotation never blocks another. Let `second` be a typed annotation of
+the program that `first` annotates, typed or not. After `first` has been determinized, one more
+round leads to the program with the mean at every site that is E in `first` or in `second`. -/
+theorem round_after (first second : Expr) (same : Relabels first second)
+    (typed : Typed [] second (.float .E)) :
+    Rounds first.determinize (first.join second).determinize :=
+  Proof.Rounds.round_after same typed _ (.done rfl)
+
+/-- Rounds reach the union of typed annotations. For typed annotations `first :: rest` of
+`source`, rounds lead from `source` to the program with the mean at every site that is E in any
+of them. With the theorems above, that program has the guarantees of a single
+determinization. -/
+theorem rounds_of_annotations (source first : Expr) (rest : List Expr)
+    (typed : ∀ annotation ∈ first :: rest,
+      Relabels source annotation ∧ Typed [] annotation (.float .E)) :
+    Rounds source (rest.foldl Expr.join first).determinize :=
+  Proof.Rounds.rounds_of_annotations source first rest typed
 
 /-! ## Finite models (not stated in the paper) -/
 

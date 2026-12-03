@@ -61,14 +61,14 @@ example : ¬ ∃ program, Completion comparison program := by
     obtain ⟨rfl, -⟩ := aligned
     exact ⟨_, _, _, rfl⟩
   -- A comparison needs a G operand, and an E site is not G.
-  have left : ∀ {context program ty}, Typed context program ty →
-      ∀ {left right}, program = .lt left right → Typed context left (.float .G) := by
+  have left : ∀ {context program ty}, LeftTyped context program ty →
+      ∀ {left right}, program = .lt left right → LeftTyped context left (.float .G) := by
     intro context program ty typed
     induction typed with
     | lt typedLeft _ => intro _ _ equal; cases equal; exact typedLeft
     | sub _ _ ih => exact ih
     | _ => intro _ _ equal; cases equal
-  have sampleE : ∀ {context program ty}, Typed context program ty →
+  have sampleE : ∀ {context program ty}, LeftTyped context program ty →
       ∀ {lower upper}, program = .uniform (.sample .E) lower upper → Ty.Sub (.float .E) ty := by
     intro context program ty typed
     induction typed with

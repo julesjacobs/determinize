@@ -47,10 +47,13 @@ example : reduce nestedAffine =
 example : Typed [] (.mul (.real 2) (.real 1)) (.float .E) := .mul .real .real
 example : Typed [] (.mul (.real 2) (.real 1)) (.float .G) := .mul .real .real
 
--- The general-affinity factor of an expectation-affinity product stands on the left: an
--- expectation-affinity draw may be scaled from the left, not from the right, and not squared.
+-- An expectation-affinity draw may be scaled from either side, but not squared: one factor of a
+-- product is of general affinity.
 example : Typed [] (.mul (.real 2) (uniform .E)) (.float .E) := .mul .real (typed_uniform .E)
-private theorem not_typed_uniformE_G : ¬ Typed context (uniform .E) (.float .G) := by
+example : Typed [] (.mul (uniform .E) (.real 2)) (.float .E) :=
+  .mulRight rfl (typed_uniform .E) .real
+private theorem not_typed_uniformE_G {rule : Bool} :
+    ¬ TypedWith rule context (uniform .E) (.float .G) := by
   intro typed
   generalize he : uniform .E = expression at typed
   generalize ht : Ty.float .G = ty at typed
@@ -60,8 +63,27 @@ private theorem not_typed_uniformE_G : ¬ Typed context (uniform .E) (.float .G)
     exact ih he rfl
   all_goals cases ht <;> simp [uniform] at he
 
-private theorem not_typed_mul_uniformE (right : Expr) :
-    ¬ Typed context (.mul (uniform .E) right) ty := by
+private theorem not_typed_mul_uniformE_uniformE :
+    ¬ Typed context (.mul (uniform .E) (uniform .E)) ty := by
+  intro typed
+  generalize he : Expr.mul (uniform .E) (uniform .E) = expression at typed
+  induction typed
+  case sub h sub ih => exact ih he
+  case mul left right ihl ihr =>
+    cases he
+    exact not_typed_uniformE_G left
+  case mulRight left right ihl ihr =>
+    cases he
+    exact not_typed_uniformE_G right
+  all_goals cases he
+
+example : ¬ Typed [] (.mul (uniform .E) (uniform .E)) (.float .E) :=
+  not_typed_mul_uniformE_uniformE
+
+-- Where every product needs a general-affinity left factor, the draw cannot be scaled from the
+-- right.
+private theorem not_leftTyped_mul_uniformE (right : Expr) :
+    ¬ LeftTyped context (.mul (uniform .E) right) ty := by
   intro typed
   generalize he : Expr.mul (uniform .E) right = expression at typed
   induction typed
@@ -69,10 +91,22 @@ private theorem not_typed_mul_uniformE (right : Expr) :
   case mul left right ihl ihr =>
     cases he
     exact not_typed_uniformE_G left
+  case mulRight symmetric _ _ _ _ => cases symmetric
   all_goals cases he
 
-example : ¬ Typed [] (.mul (uniform .E) (.real 2)) (.float .E) := not_typed_mul_uniformE _
-example : ¬ Typed [] (.mul (uniform .E) (uniform .E)) (.float .E) := not_typed_mul_uniformE _
+example : ¬ LeftTyped [] (.mul (uniform .E) (.real 2)) (.float .E) := not_leftTyped_mul_uniformE _
+
+-- Two rounds determinize both draws of a product: each draw is E in a typed annotation.
+def uniformMean : Expr := .uniform .mean (.real 0) (.real 1)
+
+example : Rounds (.mul (uniform .G) (uniform .G)) (.mul uniformMean uniformMean) :=
+  Theorems.rounds_of_annotations _ (.mul (uniform .G) (uniform .E))
+    [.mul (uniform .E) (uniform .G)] (by
+      intro annotation member
+      simp only [List.mem_cons, List.mem_nil_iff, or_false] at member
+      rcases member with rfl | rfl
+      · exact ⟨rfl, .mul (typed_uniform .G) (typed_uniform .E)⟩
+      · exact ⟨rfl, .mulRight rfl (typed_uniform .E) (typed_uniform .G)⟩)
 
 private theorem domainSafe_of_next {expression next : Expr}
     (reduction : reduce expression = .next next) (safe : DomainSafe next) :

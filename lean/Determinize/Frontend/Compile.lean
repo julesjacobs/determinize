@@ -6,13 +6,14 @@ namespace Determinize.Frontend
 open Spec.Paper
 
 /-- A compiled program: the resolved input, the annotated program and type that `infer` returns,
-and the guarantee of `Theorems.inference_correctness` for them. -/
+and the guarantee of `Theorems.inference_correctness` for them. Inference types the program with
+a G left factor in every product (`LeftTyped`). -/
 structure Program where
   input : Input
   annotated : Annotated
   ty : Ty
   aligned : input.Matches annotated
-  typed : Typed [] (interpret annotated) ty
+  typed : LeftTyped [] (interpret annotated) ty
 
 /-- The annotated program as a core program, which the runtime and the finite models run. -/
 def Program.source (p : Program) : Core := p.annotated.toCore
