@@ -395,11 +395,11 @@
         "treefmt-nix": "treefmt-nix"
       },
       "locked": {
-        "lastModified": 1796321215,
-        "narHash": "sha256-vy5eEJ+WndmEOH3cJNJ9OXh+6gjVEznUkoKgC9P707k=",
+        "lastModified": 1796333340,
+        "narHash": "sha256-pEH6sFF8anVBZ8waVXGCYYJuEXJgHGv0IMUfGLbqgzo=",
         "owner": "flgrubm",
         "repo": "playgrounds",
-        "rev": "b65688aef0351169fa46121ac83b8d4c30093e90",
+        "rev": "09e97a0af325fc2f66f163ce2d025cad1548b2be",
         "type": "github"
       },
       "original": {
