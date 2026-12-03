@@ -1,7 +1,15 @@
 // The playground's worker: one classic script (playground/build.ts bundles it) that serves the
 // editor's language features and the outputs of playground/source.json.
 import manifest from "../../playground/source.json" with { type: "json" };
-import { bindingAt, completion, diagnostics, hover, lines, signatureHelp } from "./language.ts";
+import {
+  bindingAt,
+  completion,
+  diagnostics,
+  hover,
+  inlayHints,
+  lines,
+  signatureHelp,
+} from "./language.ts";
 import { outputs, steps } from "./outputs.ts";
 import type { Position, Range } from "./rpc.ts";
 import { serve } from "./rpc.ts";
@@ -19,6 +27,7 @@ const handle = serve(
       referencesProvider: true,
       documentHighlightProvider: true,
       renameProvider: { prepareProvider: true },
+      inlayHintProvider: true,
       experimental: { playground: { version: 1, outputs: manifest.outputs } },
     },
     serverInfo: { name: manifest.name, version: manifest.version },
@@ -30,6 +39,7 @@ const handle = serve(
       },
       "textDocument/completion": ({ text }, params) => completion(text, position(params)),
       "textDocument/signatureHelp": ({ text }, params) => signatureHelp(text, position(params)),
+      "textDocument/inlayHint": ({ text }, params) => inlayHints(text, params.range as Range),
       "textDocument/definition": ({ text, uri }, params) => {
         const binding = bindingAt(text, position(params));
         return binding && { uri, range: lines(text).range(binding.binder) };
