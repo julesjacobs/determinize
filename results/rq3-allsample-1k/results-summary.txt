@@ -1,0 +1,96 @@
+Experiment: RQ3. 50 independent replicates per method and N; 100 untimed warmup executions per replicate.
+
+N counts attempted executions. Means exclude rejected executions. Time covers execution and online moments; startup, parsing, determinization and warmup are excluded.
+
+Time is mean ± sample SD (seconds). Estimator variance is sample variance of replicate means (denominator R−1), ± approximate SE = variance × sqrt(2/(R−1)), as in the original RQ3. These are not 95% confidence intervals.
+
+Siren SSI/DS use the existing annotations and independent symbolic-mean contributions. Siren all-sample rows force every random binding to sample under the same SSI/DS engines; their contributions are realized scalar returns. These are not separate plain-MC engines. All methods use hard acceptance/rejection, without resampling. Same seed integers do not couple random draws. Timings include implementation differences (compiled Lean versus Python).
+
+Time/Det compares reported time at the same N. (V×time)/Det is a descriptive efficiency index, not a directly measured equal-time speedup; larger values favor Determinize. Zero empirical variance is not proof of exactness; zero denominators are n/a.
+
+| Benchmark | N | Method | Mean estimate | Returned (mean) | Time (s) ± SD | Estimator variance ± SE | Time/Det | (V×time)/Det |
+|---|---:|---|---:|---:|---:|---:|---:|---:|
+| 2dwalk | 1000 | Source | 2.939e-05 | 1000 | 0.007157 ± 0.0003317 | 0.01579 ± 0.00319 | 1.012 | 1.112 |
+| 2dwalk | 1000 | Determinize | 0.0099 | 1000 | 0.007075 ± 0.0001913 | 0.01437 ± 0.002903 | 1 | 1 |
+| 2dwalk | 1000 | Siren SSI | 0.0127 | 1000 | 0.2081 ± 0.01717 | 0.01236 ± 0.002497 | 29.42 | 25.31 |
+| 2dwalk | 1000 | Siren DS | 0.0127 | 1000 | 0.2024 ± 0.02652 | 0.01236 ± 0.002497 | 28.61 | 24.61 |
+| 2dwalk | 1000 | Siren SSI (all-sample) | -0.03172 | 1000 | 0.1993 ± 0.0127 | 0.01155 ± 0.002333 | 28.17 | 22.64 |
+| 2dwalk | 1000 | Siren DS (all-sample) | -0.03172 | 1000 | 0.1855 ± 0.01298 | 0.01155 ± 0.002333 | 26.23 | 21.07 |
+| bimodal | 1000 | Source | -0.2561 | 1000 | 0.004793 ± 0.001017 | 0.004487 ± 0.0009066 | 1.05 | 9.632 |
+| bimodal | 1000 | Determinize | -0.2567 | 1000 | 0.004566 ± 8.237e-05 | 0.000489 ± 9.879e-05 | 1 | 1 |
+| bimodal | 1000 | Siren SSI | -0.2487 | 1000 | 0.1779 ± 0.01448 | 0.0009794 ± 0.0001979 | 38.97 | 78.05 |
+| bimodal | 1000 | Siren DS | -0.2487 | 1000 | 0.1691 ± 0.01725 | 0.0009794 ± 0.0001979 | 37.03 | 74.18 |
+| bimodal | 1000 | Siren SSI (all-sample) | -0.2563 | 1000 | 0.1548 ± 0.01369 | 0.005316 ± 0.001074 | 33.91 | 368.6 |
+| bimodal | 1000 | Siren DS (all-sample) | -0.2563 | 1000 | 0.1479 ± 0.01645 | 0.005316 ± 0.001074 | 32.38 | 352.1 |
+| branching | 1000 | Source | 1.25 | 1000 | 0.002923 ± 0.0001753 | 0.001725 ± 0.0003485 | 0.9596 | 4.608 |
+| branching | 1000 | Determinize | 1.256 | 1000 | 0.003047 ± 0.0006074 | 0.0003592 ± 7.256e-05 | 1 | 1 |
+| branching | 1000 | Siren SSI | 1.253 | 1000 | 0.1557 ± 0.02826 | 0.0005397 ± 0.000109 | 51.1 | 76.78 |
+| branching | 1000 | Siren DS | 1.253 | 1000 | 0.1448 ± 0.02119 | 0.0005397 ± 0.000109 | 47.54 | 71.43 |
+| branching | 1000 | Siren SSI (all-sample) | 1.242 | 1000 | 0.1436 ± 0.02877 | 0.002159 ± 0.0004361 | 47.12 | 283.2 |
+| branching | 1000 | Siren DS (all-sample) | 1.242 | 1000 | 0.1279 ± 0.01655 | 0.002159 ± 0.0004361 | 41.98 | 252.3 |
+| continuous_sampling | 1000 | Source | 5 | 1000 | 0.04889 ± 0.001269 | 0.002389 ± 0.0004827 | 1.013 | n/a |
+| continuous_sampling | 1000 | Determinize | 5 | 1000 | 0.04827 ± 0.002524 | 0 ± 0 | 1 | n/a |
+| continuous_sampling | 1000 | Siren SSI | 5 | 1000 | 8.005 ± 0.6674 | 0 ± 0 | 165.8 | n/a |
+| continuous_sampling | 1000 | Siren DS | 5 | 1000 | 7.352 ± 0.5531 | 0 ± 0 | 152.3 | n/a |
+| continuous_sampling | 1000 | Siren SSI (all-sample) | 4.99 | 1000 | 4.509 ± 0.2645 | 0.002001 ± 0.0004042 | 93.41 | n/a |
+| continuous_sampling | 1000 | Siren DS (all-sample) | 4.99 | 1000 | 3.816 ± 0.2052 | 0.002001 ± 0.0004042 | 79.04 | n/a |
+| dungeon | 1000 | Source | 25.05 | 1000 | 0.004577 ± 0.0001145 | 44.82 ± 9.056 | 1.021 | 12.01 |
+| dungeon | 1000 | Determinize | 24.31 | 1000 | 0.004481 ± 0.0001115 | 3.813 ± 0.7702 | 1 | 1 |
+| dungeon | 1000 | Siren SSI | n/a: no translation | — | — | — | — | — |
+| dungeon | 1000 | Siren DS | n/a: no translation | — | — | — | — | — |
+| dungeon | 1000 | Siren SSI (all-sample) | n/a: no all-sample translation | — | — | — | — | — |
+| dungeon | 1000 | Siren DS (all-sample) | n/a: no all-sample translation | — | — | — | — | — |
+| example-ckd-epi-simple-Q1 | 1000 | Source | 0.9997 | 1000 | 0.0156 ± 0.0007721 | 2.629e-07 ± 5.311e-08 | 1.006 | 1.006 |
+| example-ckd-epi-simple-Q1 | 1000 | Determinize | 0.9997 | 1000 | 0.0155 ± 0.0005113 | 2.629e-07 ± 5.311e-08 | 1 | 1 |
+| example-ckd-epi-simple-Q1 | 1000 | Siren SSI | 0.9997 | 1000 | 0.4063 ± 0.0127 | 1.963e-07 ± 3.966e-08 | 26.22 | 19.58 |
+| example-ckd-epi-simple-Q1 | 1000 | Siren DS | 0.9997 | 1000 | 0.3934 ± 0.01379 | 1.963e-07 ± 3.966e-08 | 25.39 | 18.96 |
+| example-ckd-epi-simple-Q1 | 1000 | Siren SSI (all-sample) | 0.9996 | 1000 | 0.4495 ± 0.02071 | 4.082e-07 ± 8.246e-08 | 29.01 | 45.04 |
+| example-ckd-epi-simple-Q1 | 1000 | Siren DS (all-sample) | 0.9996 | 1000 | 0.4149 ± 0.01728 | 4.082e-07 ± 8.246e-08 | 26.77 | 41.57 |
+| figure1 | 1000 | Source | 0.6913 | 1000 | 0.0082 ± 0.0002461 | 0.0001935 ± 3.909e-05 | 0.9944 | 0.9944 |
+| figure1 | 1000 | Determinize | 0.6913 | 1000 | 0.008247 ± 0.0002669 | 0.0001935 ± 3.909e-05 | 1 | 1 |
+| figure1 | 1000 | Siren SSI | 0.694 | 1000 | 0.1615 ± 0.01087 | 0.000213 ± 4.304e-05 | 19.58 | 21.56 |
+| figure1 | 1000 | Siren DS | 0.694 | 1000 | 0.1658 ± 0.01295 | 0.000213 ± 4.304e-05 | 20.1 | 22.13 |
+| figure1 | 1000 | Siren SSI (all-sample) | 0.6905 | 1000 | 0.1867 ± 0.01473 | 0.0002195 ± 4.434e-05 | 22.64 | 25.69 |
+| figure1 | 1000 | Siren DS (all-sample) | 0.6905 | 1000 | 0.1773 ± 0.03603 | 0.0002195 ± 4.434e-05 | 21.5 | 24.39 |
+| growing-walk_variant | 1000 | Source | 1.001 | 1000 | 0.002479 ± 8.464e-05 | 0.0057 ± 0.001152 | 1.002 | 1.052 |
+| growing-walk_variant | 1000 | Determinize | 1.001 | 1000 | 0.002472 ± 0.0001213 | 0.005434 ± 0.001098 | 1 | 1 |
+| growing-walk_variant | 1000 | Siren SSI | 1.002 | 1000 | 0.1577 ± 0.01698 | 0.007349 ± 0.001485 | 63.78 | 86.27 |
+| growing-walk_variant | 1000 | Siren DS | 1.002 | 1000 | 0.1581 ± 0.01633 | 0.007349 ± 0.001485 | 63.93 | 86.47 |
+| growing-walk_variant | 1000 | Siren SSI (all-sample) | 0.9998 | 1000 | 0.1343 ± 0.01502 | 0.007291 ± 0.001473 | 54.32 | 72.89 |
+| growing-walk_variant | 1000 | Siren DS (all-sample) | 0.9998 | 1000 | 0.1355 ± 0.01682 | 0.007291 ± 0.001473 | 54.79 | 73.53 |
+| hmm | 1000 | Source | 9.862 | 595.6 | 0.02271 ± 0.003836 | 0.01862 ± 0.003762 | 1.016 | 86.02 |
+| hmm | 1000 | Determinize | 9.851 | 595.6 | 0.02234 ± 0.0008061 | 0.00022 ± 4.445e-05 | 1 | 1 |
+| hmm | 1000 | Siren SSI | 9.85 | 598.9 | 2.048 ± 0.1053 | 0.0001567 ± 3.166e-05 | 91.68 | 65.28 |
+| hmm | 1000 | Siren DS | 9.85 | 598.9 | 1.989 ± 0.1648 | 0.0001567 ± 3.166e-05 | 89.05 | 63.42 |
+| hmm | 1000 | Siren SSI (all-sample) | 9.824 | 597.7 | 1.999 ± 0.133 | 0.01968 ± 0.003977 | 89.5 | 8006 |
+| hmm | 1000 | Siren DS (all-sample) | 9.824 | 597.7 | 1.891 ± 0.1235 | 0.01968 ± 0.003977 | 84.64 | 7571 |
+| load | 1000 | Source | 121.2 | 1000 | 0.08297 ± 0.003156 | 0.05282 ± 0.01067 | 1.013 | 52.61 |
+| load | 1000 | Determinize | 121.2 | 1000 | 0.08191 ± 0.00371 | 0.001017 ± 0.0002055 | 1 | 1 |
+| load | 1000 | Siren SSI | n/a: no translation | — | — | — | — | — |
+| load | 1000 | Siren DS | n/a: no translation | — | — | — | — | — |
+| load | 1000 | Siren SSI (all-sample) | n/a: no all-sample translation | — | — | — | — | — |
+| load | 1000 | Siren DS (all-sample) | n/a: no all-sample translation | — | — | — | — | — |
+| nealsFunnel_variant | 1000 | Source | 0.003906 | 1000 | 0.007509 ± 0.0002509 | 0.001379 ± 0.0002786 | 1.123 | n/a |
+| nealsFunnel_variant | 1000 | Determinize | 0 | 1000 | 0.006685 ± 0.0001984 | 0 ± 0 | 1 | n/a |
+| nealsFunnel_variant | 1000 | Siren SSI | 0 | 1000 | 0.1973 ± 0.01445 | 0 ± 0 | 29.51 | n/a |
+| nealsFunnel_variant | 1000 | Siren DS | 0 | 1000 | 0.3957 ± 0.03056 | 0 ± 0 | 59.19 | n/a |
+| nealsFunnel_variant | 1000 | Siren SSI (all-sample) | -0.006719 | 1000 | 0.4821 ± 0.04366 | 0.001698 ± 0.000343 | 72.12 | n/a |
+| nealsFunnel_variant | 1000 | Siren DS (all-sample) | -0.006719 | 1000 | 0.44 ± 0.02867 | 0.001698 ± 0.000343 | 65.82 | n/a |
+| noisy-product | 1000 | Source | 0.3353 | 1000 | 0.001254 ± 0.0001529 | 0.0004234 ± 8.553e-05 | 1.048 | 4.135 |
+| noisy-product | 1000 | Determinize | 0.3332 | 1000 | 0.001197 ± 0.0002804 | 0.0001073 ± 2.168e-05 | 1 | 1 |
+| noisy-product | 1000 | Siren SSI | 0.3328 | 1000 | 0.1288 ± 0.02403 | 7.446e-05 ± 1.504e-05 | 107.7 | 74.7 |
+| noisy-product | 1000 | Siren DS | 0.3328 | 1000 | 0.1126 ± 0.01882 | 7.446e-05 ± 1.504e-05 | 94.07 | 65.27 |
+| noisy-product | 1000 | Siren SSI (all-sample) | 0.3311 | 1000 | 0.1161 ± 0.01519 | 0.0005564 ± 0.0001124 | 97.04 | 503.1 |
+| noisy-product | 1000 | Siren DS (all-sample) | 0.3311 | 1000 | 0.1041 ± 0.01825 | 0.0005564 ± 0.0001124 | 87 | 451.1 |
+| random_walk_1d_cts | 1000 | Source | 0.4048 | 1000 | 0.003638 ± 0.0003534 | 0.0004434 ± 8.958e-05 | 1.028 | 1.162 |
+| random_walk_1d_cts | 1000 | Determinize | 0.4059 | 1000 | 0.003538 ± 0.0002616 | 0.0003922 ± 7.924e-05 | 1 | 1 |
+| random_walk_1d_cts | 1000 | Siren SSI | 0.3973 | 1000 | 0.1819 ± 0.01923 | 0.0003383 ± 6.836e-05 | 51.42 | 44.36 |
+| random_walk_1d_cts | 1000 | Siren DS | 0.3973 | 1000 | 0.1774 ± 0.02004 | 0.0003383 ± 6.836e-05 | 50.14 | 43.26 |
+| random_walk_1d_cts | 1000 | Siren SSI (all-sample) | 0.4041 | 1000 | 0.1621 ± 0.02838 | 0.0006126 ± 0.0001238 | 45.8 | 71.54 |
+| random_walk_1d_cts | 1000 | Siren DS (all-sample) | 0.4041 | 1000 | 0.1507 ± 0.01515 | 0.0006126 ± 0.0001238 | 42.58 | 66.5 |
+| vasicek | 1000 | Source | 1.4 | 1000 | 0.004121 ± 9.055e-05 | 0.000991 ± 0.0002002 | 1.021 | 2.038 |
+| vasicek | 1000 | Determinize | 1.4 | 1000 | 0.004035 ± 8.256e-05 | 0.0004966 ± 0.0001003 | 1 | 1 |
+| vasicek | 1000 | Siren SSI | 1.405 | 1000 | 0.2134 ± 0.01764 | 0.0003193 ± 6.45e-05 | 52.88 | 34 |
+| vasicek | 1000 | Siren DS | 1.405 | 1000 | 0.2036 ± 0.01737 | 0.0003193 ± 6.45e-05 | 50.45 | 32.43 |
+| vasicek | 1000 | Siren SSI (all-sample) | 1.405 | 1000 | 0.1674 ± 0.01382 | 0.0007747 ± 0.0001565 | 41.48 | 64.69 |
+| vasicek | 1000 | Siren DS (all-sample) | 1.405 | 1000 | 0.1563 ± 0.01524 | 0.0007747 ± 0.0001565 | 38.74 | 60.42 |
