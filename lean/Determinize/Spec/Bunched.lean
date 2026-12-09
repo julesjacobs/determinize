@@ -60,9 +60,10 @@ def substHead : Bunch → Bunch → Bunch
   | .add l r, b => .add (l.substHead b) (r.substHead b)
   | .sep l r, b => .sep (l.substHead b) (r.substHead b)
 
-/-- `Γ(i) = t`: the variable `i` occurs in the bunch, and every occurrence has type `t`. -/
+/-- `Γ(i) = t`: every occurrence of the variable `i` in the bunch has type `t`. The variable need
+not occur; then `Γ[Γ₁/x]` drops `Γ₁`. -/
 def HasType (g : Bunch) (i : Nat) (t : Ty) : Prop :=
-  (i, t) ∈ g.bindings ∧ ∀ u, (i, u) ∈ g.bindings → u = t
+  ∀ u, (i, u) ∈ g.bindings → u = t
 
 /-- Defines proofs that two bunches are structurally equivalent. -/
 inductive Equiv : Bunch → Bunch → Prop
@@ -150,6 +151,8 @@ inductive Typed : Shared → Bunch → Expr → Ty → Prop
   | gaussianMean : Typed shared bunch mean (.float affinity) →
       Typed shared bunch variance (.float .G) →
       Typed shared bunch (.gaussian .mean mean variance) (.float affinity)
+  | bernoulli : Typed shared bunch probability (.float affinity) →
+      Typed shared bunch (.bernoulli (.sample affinity) probability) (.float affinity)
   | flipG : Typed shared .empty probability (.float .G) →
       Typed shared .empty (.lt (.real 0) (.bernoulli (.sample .G) probability)) .bool
   | weakening {outer : Hole} : Typed shared (outer.fill bunch) expression ty →
