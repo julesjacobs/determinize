@@ -1,0 +1,10 @@
+mexpr
+recursive let f = lam x.
+  if assume (Bernoulli 0.5) then 0.
+  else
+    let step = assume (Uniform 0. 1.) in
+    let rest = f (addf x 1.) in
+    addf (mulf x step) rest
+in
+let t = f 1. in
+t

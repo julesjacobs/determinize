@@ -1,0 +1,3 @@
+let sample x <- beta(1, 1) in
+let y <- gaussian(x, 1) in
+(x * y)

@@ -1,0 +1,11 @@
+val f = fun x ->
+  let sample stop <- bernoulli(0.5) in
+  if stop then
+    0
+  else
+    let u <- beta(1, 1) in
+    ((x * u) + f((x + 1)))
+in
+
+let t = f(1) in
+t

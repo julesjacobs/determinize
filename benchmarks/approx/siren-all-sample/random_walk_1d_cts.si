@@ -1,0 +1,20 @@
+# All-sample variant: only random-binding annotations differ from ../random_walk_1d_cts.si
+val loop = fun (v, x) ->
+  let sample keep_going <- bernoulli(1 / 2) in
+  if keep_going then
+    let sample v <- beta(1, 1) in
+    let sample forward <- bernoulli(0.9) in
+    let x =
+      if forward then
+        (x + v)
+      else
+        (x - v)
+    in
+    loop(v, x)
+  else
+    x
+in
+
+let v = 0 in
+let x = 0 in
+loop(v, x)

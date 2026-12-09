@@ -1,0 +1,12 @@
+# All-sample variant: only random-binding annotations differ from ../growing-walk_variant.si
+val f = fun x ->
+  let sample stop <- bernoulli(0.5) in
+  if stop then
+    0
+  else
+    let sample u <- beta(1, 1) in
+    ((x * u) + f((x + 1)))
+in
+
+let t = f(1) in
+t

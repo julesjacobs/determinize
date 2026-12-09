@@ -1,0 +1,14 @@
+-- Dynamic DS: delay directly bound numeric draws; keep Boolean controls sampled.
+-- Annotation policy is mechanical, not a claim of optimal annotations.
+mexpr
+let v = 0. in
+let x = 0. in
+recursive let loop = lam v. lam x.
+  if assume (Bernoulli 0.5) then
+    let v_ds = delay (Uniform 0. 1.) in
+let v = delayed v_ds in
+    let x = if assume (Bernoulli 0.9) then addf x v else subf x v in
+    loop v x
+  else x
+in
+loop v x

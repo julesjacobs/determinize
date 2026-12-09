@@ -1,0 +1,37 @@
+-- Preserve the current .det query, including its asymmetric logScr test.
+mexpr
+let logScr = assume (Uniform (-0.6) 0.6) in
+let age = assume (Uniform 30. 80.) in
+let isFemale = assume (Uniform 0. 1.) in
+let isAA = assume (Uniform 0. 0.55) in
+let f = 4.94 in
+let f =
+  if leqf 0.5 isFemale then
+    let k = -0.357 in
+    addf (if leqf logScr k then subf f (mulf 0.329 (subf logScr k))
+          else subf f (mulf 1.209 (subf logScr k))) 0.017
+  else
+    let k = -0.105 in
+    if leqf logScr k then subf f (mulf 0.411 (subf logScr k))
+    else subf f (mulf 1.209 (subf logScr k))
+in
+let f = if leqf 0.5 isAA then addf f 0.148 else f in
+let logScrErr = addf logScr (assume (Uniform (-0.1) 0.1)) in
+let ageErr = addf age (assume (Uniform (-1.) 1.)) in
+let flip1 = assume (Uniform 0. 1.) in
+let isFemaleErr = if leqf flip1 0.01 then subf 1. isFemale else isFemale in
+let flip2 = assume (Uniform 0. 1.) in
+let isAAErr = if leqf flip2 0.01 then subf 1. isAA else isAA in
+let f1 = 4.94 in
+let f1 =
+  if leqf 0.5 isFemaleErr then
+    let k = -0.357 in
+    addf (if leqf logScrErr k then subf f1 (mulf 0.329 (subf logScrErr k))
+          else subf f1 (mulf 1.209 (subf logScrErr k))) 0.017
+  else
+    let k = -0.105 in
+    if leqf logScr k then subf f1 (mulf 0.411 (subf logScrErr k))
+    else subf f1 (mulf 1.209 (subf logScrErr k))
+in
+let f1 = if leqf 0.5 isAAErr then addf f1 0.148 else f1 in
+if leqf f1 4.4 then (if leqf 4.6 f then 0. else 1.) else 1.

@@ -1,0 +1,4 @@
+mexpr
+let x = assume (Uniform 0. 1.) in
+let y = assume (Gaussian x 1.) in
+mulf x y

@@ -1,0 +1,16 @@
+-- Preserve the unbounded hitting-time recursion and sampled probability.
+mexpr
+let run = lam n. lam b.
+  recursive let loop = lam n. lam b.
+    if lti 0 n then
+      let p = assume (Uniform (divf 1. 3.) 1.) in
+      if assume (Bernoulli p) then
+        let step = assume (Uniform 0. 1.) in
+        loop (subi n 1) (addf b step)
+      else
+        let step = assume (Uniform 0. 1.) in
+        loop (addi n 1) (subf b step)
+    else b
+  in loop n b
+in
+run 10 0.

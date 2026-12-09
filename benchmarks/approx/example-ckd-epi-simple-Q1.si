@@ -1,0 +1,57 @@
+# Preserve every draw, including the unused age and ageErr.
+val le = fun (x, y) -> if (y < x) then false else true in
+let sample logScr_u <- beta(1, 1) in
+let logScr = ((0 - 0.6) + (1.2 * logScr_u)) in
+let age_u <- beta(1, 1) in
+let age = (30 + ((80 - 30) * age_u)) in
+let sample isFemale <- beta(1, 1) in
+let sample isAA_u <- beta(1, 1) in
+let isAA = (0.55 * isAA_u) in
+let f = 4.94 in
+let f =
+  if le(0.5, isFemale) then
+    let k = (0 - 0.357) in
+    ((if le(logScr, k) then
+        (f - (0.329 * (logScr - k)))
+      else
+        (f - (1.209 * (logScr - k)))) + 0.017)
+  else
+    let k = (0 - 0.105) in
+    if le(logScr, k) then
+      (f - (0.411 * (logScr - k)))
+    else
+      (f - (1.209 * (logScr - k)))
+in
+let f = if le(0.5, isAA) then (f + 0.148) else f in
+let sample logScrErr_u <- beta(1, 1) in
+let logScrErr = (logScr + ((0 - 0.1) + (0.2 * logScrErr_u))) in
+let ageErr_u <- beta(1, 1) in
+let ageErr = (age + ((0 - 1) + (2 * ageErr_u))) in
+let sample flip1 <- beta(1, 1) in
+let isFemaleErr =
+  if le(flip1, 0.01) then (1 - isFemale) else isFemale
+in
+let sample flip2 <- beta(1, 1) in
+let isAAErr =
+  if le(flip2, 0.01) then (1 - isAA) else isAA
+in
+let f1 = 4.94 in
+let f1 =
+  if le(0.5, isFemaleErr) then
+    let k = (0 - 0.357) in
+    ((if le(logScrErr, k) then
+        (f1 - (0.329 * (logScrErr - k)))
+      else
+        (f1 - (1.209 * (logScrErr - k)))) + 0.017)
+  else
+    let k = (0 - 0.105) in
+    if le(logScr, k) then
+      (f1 - (0.411 * (logScrErr - k)))
+    else
+      (f1 - (1.209 * (logScrErr - k)))
+in
+let f1 = if le(0.5, isAAErr) then (f1 + 0.148) else f1 in
+if le(f1, 4.4) then
+  if le(4.6, f) then 0 else 1
+else
+  1

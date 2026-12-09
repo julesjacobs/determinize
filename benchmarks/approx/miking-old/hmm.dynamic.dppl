@@ -1,0 +1,30 @@
+-- Dynamic DS: delay directly bound numeric draws; keep Boolean controls sampled.
+-- Annotation policy is mechanical, not a claim of optimal annotations.
+-- Hard rejection: sample emissions, then assign log weight 0 or -infinity.
+-- This intentionally does not replace emission sampling with soft observation.
+mexpr
+recursive let index = lam xs. lam i.
+  match xs with [] then divf 1. 0.
+  else match xs with [x] ++ rest then
+    if lti i 1 then x else index rest (subi i 1)
+  else error "invalid list"
+in
+let emit = [0.05, 0.25] in
+let dwell_rate = [0.8, 1.2] in
+let trans = [0.05, 0.5] in
+let initial_state = 0 in
+let data = [false, false, false, false, false, false, false, false] in
+recursive let hmm = lam z. lam data.
+  match data with [] then 0.
+  else match data with [datum] ++ remaining_data then
+    let y = assume (Bernoulli (index emit z)) in
+    (if (if y then datum else (if datum then false else true))
+      then weight 0. else weight (divf (-1.) 0.));
+    let dwell_ds = delay (Exponential (index dwell_rate z)) in
+let dwell = delayed dwell_ds in
+    let next_z = if assume (Bernoulli (index trans z)) then 1 else 0 in
+    let rest = hmm next_z remaining_data in
+    addf dwell rest
+  else error "invalid list"
+in
+hmm initial_state data

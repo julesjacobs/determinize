@@ -1,0 +1,21 @@
+# All-sample variant: only random-binding annotations differ from ../2dwalk.si
+# Original loop and branch structure retained.
+val loop = fun (x, y, distance) ->
+  let sample keep_going <- bernoulli(1 / 2) in
+  if keep_going then
+    let sample direction <- uniform_int(0, 3) in
+    let sample step_u <- beta(1, 1) in
+    let step = (10 * step_u) in
+    if (direction < 1) then
+      loop((x + step), y, distance)
+    else if (direction < 2) then
+      loop((x - step), y, distance)
+    else if (direction < 3) then
+      loop(x, (y + step), distance)
+    else
+      loop(x, (y - step), distance)
+  else
+    x
+in
+
+loop(0, 0, 0)

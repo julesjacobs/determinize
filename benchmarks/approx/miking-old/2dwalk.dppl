@@ -1,0 +1,13 @@
+-- Translation of 2dwalk.det. Random horizon is not truncated.
+mexpr
+recursive let loop = lam x. lam y. lam distance.
+  if assume (Bernoulli 0.5) then
+    let direction = assume (Categorical [0.25, 0.25, 0.25, 0.25]) in
+    let step = assume (Uniform 0. 10.) in
+    if lti direction 1 then loop (addf x step) y distance
+    else if lti direction 2 then loop (subf x step) y distance
+    else if lti direction 3 then loop x (addf y step) distance
+    else loop x (subf y step) distance
+  else x
+in
+loop 0. 0. 0.

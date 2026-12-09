@@ -1,0 +1,22 @@
+# Retain all ten Gaussian draws, including the unused y1--y9.
+let sample x <- gaussian(0, 3) in
+
+let z = (x / 2) in
+let z2 = (z * z) in
+let exp_approx =
+  (((1 + (z / 2)) + (z2 / 12)) /
+   ((1 - (z / 2)) + (z2 / 12)))
+in
+
+let y0 <- gaussian(0, exp_approx) in
+let y1 <- gaussian(0, exp_approx) in
+let y2 <- gaussian(0, exp_approx) in
+let y3 <- gaussian(0, exp_approx) in
+let y4 <- gaussian(0, exp_approx) in
+let y5 <- gaussian(0, exp_approx) in
+let y6 <- gaussian(0, exp_approx) in
+let y7 <- gaussian(0, exp_approx) in
+let y8 <- gaussian(0, exp_approx) in
+let y9 <- gaussian(0, exp_approx) in
+
+y0

@@ -1,0 +1,4 @@
+# All-sample variant: only random-binding annotations differ from ../noisy-product.si
+let sample x <- beta(1, 1) in
+let sample y <- gaussian(x, 1) in
+(x * y)

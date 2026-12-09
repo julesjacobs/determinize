@@ -1,0 +1,33 @@
+-- Dynamic DS: delay directly bound numeric draws; keep Boolean controls sampled.
+-- Annotation policy is mechanical, not a claim of optimal annotations.
+-- Preserve the selected worker as a function passed through recursion.
+mexpr
+let local = lam load.
+  let cpu_ds = delay (Uniform
+    (addf 1. (mulf (mulf 0.2 load) load))
+    (addf 3. (mulf (mulf 0.2 load) load))) in
+let cpu = delayed cpu_ds in
+  let transfer_ds = delay (Exponential 1.) in
+let transfer = delayed transfer_ds in
+  addf cpu transfer
+in
+let remote = lam load.
+  let cpu_ds = delay (Uniform
+    (addf 0.8 (mulf (mulf 0.2 load) load))
+    (addf 2.8 (mulf (mulf 0.2 load) load))) in
+let cpu = delayed cpu_ds in
+  let transfer_ds = delay (Exponential 0.9) in
+let transfer = delayed transfer_ds in
+  addf cpu transfer
+in
+recursive let run = lam worker. lam n. lam load.
+  if lti n 1 then 0.
+  else
+    let cost = worker load in
+    let rest = run worker (subi n 1) load in
+    addf cost rest
+in
+let load_ds = delay (Uniform 0. 1.) in
+let load = delayed load_ds in
+let worker = if ltf load 0.6 then local else remote in
+run worker 40 load

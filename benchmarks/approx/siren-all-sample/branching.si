@@ -1,0 +1,20 @@
+# All-sample variant: only random-binding annotations differ from ../branching.si
+# Lift the nested recursive helper to a named top-level function.
+# Pass the captured constants explicitly; retain depth-first recursion.
+val branch = fun (offspring_lambda, rate) ->
+  let sample k <- poisson(offspring_lambda) in
+  let sample lifetime <- exponential(rate) in
+  let children = sum_children(k, 0, offspring_lambda, rate) in
+  (lifetime + children)
+in
+
+val sum_children = fun (remaining, total, offspring_lambda, rate) ->
+  if (remaining < 1) then total
+  else
+    let child = branch(offspring_lambda, rate) in
+    sum_children((remaining - 1), (total + child), offspring_lambda, rate)
+in
+
+let offspring_lambda = 0.2 in
+let rate = 1.0 in
+branch(offspring_lambda, rate)

@@ -1,0 +1,33 @@
+-- Dynamic DS: delay directly bound numeric draws; keep Boolean controls sampled.
+-- Annotation policy is mechanical, not a claim of optimal annotations.
+-- Preserve the source's rational approximation, not the exact exponential.
+-- Both Gaussian second arguments below are converted from variance to stddev.
+mexpr
+let x_ds = delay (Gaussian 0. (sqrt 3.)) in
+let x = delayed x_ds in
+let z = divf x 2. in
+let z2 = mulf z z in
+let exp_approx = divf
+  (addf (addf 1. (divf z 2.)) (divf z2 12.))
+  (addf (subf 1. (divf z 2.)) (divf z2 12.)) in
+let y0_ds = delay (Gaussian 0. (sqrt exp_approx)) in
+let y0 = delayed y0_ds in
+let y1_ds = delay (Gaussian 0. (sqrt exp_approx)) in
+let y1 = delayed y1_ds in
+let y2_ds = delay (Gaussian 0. (sqrt exp_approx)) in
+let y2 = delayed y2_ds in
+let y3_ds = delay (Gaussian 0. (sqrt exp_approx)) in
+let y3 = delayed y3_ds in
+let y4_ds = delay (Gaussian 0. (sqrt exp_approx)) in
+let y4 = delayed y4_ds in
+let y5_ds = delay (Gaussian 0. (sqrt exp_approx)) in
+let y5 = delayed y5_ds in
+let y6_ds = delay (Gaussian 0. (sqrt exp_approx)) in
+let y6 = delayed y6_ds in
+let y7_ds = delay (Gaussian 0. (sqrt exp_approx)) in
+let y7 = delayed y7_ds in
+let y8_ds = delay (Gaussian 0. (sqrt exp_approx)) in
+let y8 = delayed y8_ds in
+let y9_ds = delay (Gaussian 0. (sqrt exp_approx)) in
+let y9 = delayed y9_ds in
+y0

@@ -1,0 +1,20 @@
+-- Preserve the source's rational approximation, not the exact exponential.
+-- Both Gaussian second arguments below are converted from variance to stddev.
+mexpr
+let x = assume (Gaussian 0. (sqrt 3.)) in
+let z = divf x 2. in
+let z2 = mulf z z in
+let exp_approx = divf
+  (addf (addf 1. (divf z 2.)) (divf z2 12.))
+  (addf (subf 1. (divf z 2.)) (divf z2 12.)) in
+let y0 = assume (Gaussian 0. (sqrt exp_approx)) in
+let y1 = assume (Gaussian 0. (sqrt exp_approx)) in
+let y2 = assume (Gaussian 0. (sqrt exp_approx)) in
+let y3 = assume (Gaussian 0. (sqrt exp_approx)) in
+let y4 = assume (Gaussian 0. (sqrt exp_approx)) in
+let y5 = assume (Gaussian 0. (sqrt exp_approx)) in
+let y6 = assume (Gaussian 0. (sqrt exp_approx)) in
+let y7 = assume (Gaussian 0. (sqrt exp_approx)) in
+let y8 = assume (Gaussian 0. (sqrt exp_approx)) in
+let y9 = assume (Gaussian 0. (sqrt exp_approx)) in
+y0

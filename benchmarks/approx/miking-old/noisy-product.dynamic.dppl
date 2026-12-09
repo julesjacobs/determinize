@@ -1,0 +1,8 @@
+-- Dynamic DS: delay directly bound numeric draws; keep Boolean controls sampled.
+-- Annotation policy is mechanical, not a claim of optimal annotations.
+mexpr
+let x_ds = delay (Uniform 0. 1.) in
+let x = delayed x_ds in
+let y_ds = delay (Gaussian x 1.) in
+let y = delayed y_ds in
+mulf x y

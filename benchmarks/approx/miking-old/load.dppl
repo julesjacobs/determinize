@@ -1,0 +1,26 @@
+-- Preserve the selected worker as a function passed through recursion.
+mexpr
+let local = lam load.
+  let cpu = assume (Uniform
+    (addf 1. (mulf (mulf 0.2 load) load))
+    (addf 3. (mulf (mulf 0.2 load) load))) in
+  let transfer = assume (Exponential 1.) in
+  addf cpu transfer
+in
+let remote = lam load.
+  let cpu = assume (Uniform
+    (addf 0.8 (mulf (mulf 0.2 load) load))
+    (addf 2.8 (mulf (mulf 0.2 load) load))) in
+  let transfer = assume (Exponential 0.9) in
+  addf cpu transfer
+in
+recursive let run = lam worker. lam n. lam load.
+  if lti n 1 then 0.
+  else
+    let cost = worker load in
+    let rest = run worker (subi n 1) load in
+    addf cost rest
+in
+let load = assume (Uniform 0. 1.) in
+let worker = if ltf load 0.6 then local else remote in
+run worker 40 load

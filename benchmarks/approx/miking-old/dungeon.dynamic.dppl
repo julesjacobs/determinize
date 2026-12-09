@@ -1,0 +1,16 @@
+-- Dynamic DS: delay directly bound numeric draws; keep Boolean controls sampled.
+-- Annotation policy is mechanical, not a claim of optimal annotations.
+-- Keep the higher-order loot argument and unbounded recursive visit.
+mexpr
+let crawl = lam loot.
+  recursive let visit = lam depth.
+    if assume (Bernoulli 0.25) then 0.
+    else
+      let reward = loot depth in
+      let rest = visit (addf depth 1.) in
+      addf reward rest
+  in visit 1.
+in
+crawl (lam depth.
+  let cell = if assume (Bernoulli 0.01) then 1. else 0. in
+  mulf (mulf 200. depth) cell)

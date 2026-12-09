@@ -1,0 +1,34 @@
+-- Dynamic DS: delay directly bound numeric draws; keep Boolean controls sampled.
+-- Annotation policy is mechanical, not a claim of optimal annotations.
+-- Preserve the current source's one-step loop, including unused draws.
+mexpr
+let run = lam s0.
+  let steps = 1 in
+  recursive let loop = lam i. lam toggle. lam sum. lam x. lam y. lam z.
+    if lti i steps then
+      let toggle = subi 1 toggle in
+      let state =
+        if lti toggle 1 then
+          let x = if assume (Bernoulli 0.5) then addf x 1. else addf x 2. in
+          let y = if assume (Bernoulli (divf 1. 3.))
+            then addf (addf y z) (mulf x x) else subf (subf y z) x in
+          let z = if assume (Bernoulli 0.25) then addf z y else subf z y in
+          (x, (y, z))
+        else (x, (y, z))
+      in
+      let x = state.0 in
+      let y = (state.1).0 in
+      let z = (state.1).1 in
+      let e1_ds = delay (Exponential 1.) in
+let e1 = delayed e1_ds in
+      let e2_ds = delay (Exponential 1.) in
+let e2 = delayed e2_ds in
+      let l = subf (addf (addf x y) e1) e2 in
+      let g_ds = delay (Gaussian 0. 1.) in
+let g = delayed g_ds in
+      let sum = if ltf g 0.5 then addf sum x else sum in
+      loop (addi i 1) toggle sum x y z
+    else sum
+  in loop 0 0 s0 1. 1. 1.
+in
+run 0.

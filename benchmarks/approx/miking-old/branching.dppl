@@ -1,0 +1,16 @@
+mexpr
+let offspring_lambda = 0.2 in
+let rate = 1. in
+recursive let branch = lam unit.
+  let k = assume (Poisson offspring_lambda) in
+  let lifetime = assume (Exponential rate) in
+  recursive let sum_children = lam remaining. lam total.
+    if lti remaining 1 then total
+    else
+      let child = branch () in
+      sum_children (subi remaining 1) (addf total child)
+  in
+  let children = sum_children k 0. in
+  addf lifetime children
+in
+branch ()

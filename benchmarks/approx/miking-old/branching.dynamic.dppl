@@ -1,0 +1,20 @@
+-- Dynamic DS: delay directly bound numeric draws; keep Boolean controls sampled.
+-- Annotation policy is mechanical, not a claim of optimal annotations.
+mexpr
+let offspring_lambda = 0.2 in
+let rate = 1. in
+recursive let branch = lam unit.
+  let k_ds = delay (Poisson offspring_lambda) in
+let k = delayed k_ds in
+  let lifetime_ds = delay (Exponential rate) in
+let lifetime = delayed lifetime_ds in
+  recursive let sum_children = lam remaining. lam total.
+    if lti remaining 1 then total
+    else
+      let child = branch () in
+      sum_children (subi remaining 1) (addf total child)
+  in
+  let children = sum_children k 0. in
+  addf lifetime children
+in
+branch ()

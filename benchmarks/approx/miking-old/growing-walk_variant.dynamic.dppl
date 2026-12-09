@@ -1,0 +1,13 @@
+-- Dynamic DS: delay directly bound numeric draws; keep Boolean controls sampled.
+-- Annotation policy is mechanical, not a claim of optimal annotations.
+mexpr
+recursive let f = lam x.
+  if assume (Bernoulli 0.5) then 0.
+  else
+    let step_ds = delay (Uniform 0. 1.) in
+let step = delayed step_ds in
+    let rest = f (addf x 1.) in
+    addf (mulf x step) rest
+in
+let t = f 1. in
+t
