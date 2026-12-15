@@ -68,7 +68,7 @@ Typing judgments have the form $\Delta \mid \Gamma \vdash e : \tau$, where $\Del
 Here, $\Gamma$ is a bunched (tree-like) context, whereas $\Delta$ is an ordinary context.
 
 \paragraph{One-hole bunched contexts.}
-We work with a context containing a single hole that may be filled by another context. We use the metavariable $\Gamma_0$ to range over contexts with a hole and write $\Gamma_0(\Gamma)$ to fill the hole in $\Gamma_0$ with $\Delta$.
+We work with a context containing a single hole that may be filled by another context. We use the metavariable $\Gamma_0$ to range over contexts with a hole and write $\Gamma_0(\Gamma)$ to fill the hole in $\Gamma_0$ with $\Gamma$.
 \begin{align*}
 \Gamma_0 ::= {}&
 \cdot
@@ -136,7 +136,7 @@ $\Gamma_0(\Gamma)\equiv\Gamma_0(\Gamma')$.
 \paragraph{Typing rules.}
 Let $m\in\{\G,\E\}$. 
 
-In the \textsc{Let-E} case, $\Gamma[\Gamma_1/x]$ means to replace \emph{every} occurrence of $x$ in the body's bunch $\Gamma$ with $\Gamma_1$.
+In the \textsc{Let-E} case, $\Gamma[\Gamma_1/x]$ means to replace \emph{every} occurrence of $x$ in the body's bunch $\Gamma$ with $\Gamma_1$. This is not the same as $\Gamma_0(\Gamma)$!
 
 \begin{mathpar}
 % Variables and constants
@@ -478,9 +478,10 @@ Consequently, \textsc{$\otimes$-Elim} yields
 \end{enumerate}
 
 \section{Type Inference}
-Recall that the original type inference assigns types and solves constraints on the G/E modes, but we must now also establish the separation required by mul-ind. The inference rules do not mirror the typing rules 1-1, but this is OK.
+Recall that the original type inference assigns types and solves constraints on the G/E modes, but we must now also establish the separation required by mul-ind. The inference rules do not mirror the typing rules 1-1, but this is OK (we prove the inference rules sound wrt type system).
 
-Inference judgments have the form $\Delta \vdash e \Rightarrow \tau \mid B \mid C$.
+Inference judgments have the form $\Delta \vdash e \Rightarrow \tau \mid B \mid C$. In particular, it tracks three things for $e$: type $\tau$, sampling sites it depends on $B$, constraints on the $\E / \G$ modes $C$.
+
 \begin{align*}
 \Delta &::= \varnothing \mid \Delta,\, x:(\tau, B)
   && \text{types and dependencies of variables}\\
@@ -519,7 +520,9 @@ B &::= \{a_1,\dots,a_n\}
   { \Delta \vdash e_1 < e_2 \Rightarrow \bool \mid B_1 \cup B_2 \mid
     C_1 \cup C_2 \cup \{\tau_1 <: \real{\G},\ \tau_2 <: \real{\G}\} }
 
-\and
+\end{mathpar}
+
+\begin{mathpar}
 \inferrule[Let]
   { \Delta \vdash e_1 \Rightarrow \tau_1 \mid B_1 \mid C_1 \\
     \Delta,\, x:(\tau_1, B_1) \vdash e_2 \Rightarrow \tau_2 \mid B_2 \mid C_2 }
@@ -539,7 +542,9 @@ B &::= \{a_1,\dots,a_n\}
   { \Delta \vdash \mathsf{gaussian}^{m}(e_1, e_2) \Rightarrow \real{a} \mid B_1 \cup B_2 \cup \{a\} \mid
     C_1 \cup C_2 \cup \{\tau_1 <: \real{a},\ \tau_2 <: \real{\G},\ a = m\} }
 
-\and
+\end{mathpar}
+
+\begin{mathpar}
 \inferrule[If]
   { \Delta \vdash e_0 \Rightarrow \tau_0 \mid B_0 \mid C_0 \\
     \Delta \vdash e_1 \Rightarrow \tau_1 \mid B_1 \mid C_1 \\
@@ -566,6 +571,55 @@ We have this new step in the solving phase:
 $\mathsf{sep}(B_1, B_2) \rightsquigarrow \{\, a = \G \mid a \in B_1 \cap B_2 \,\}$
 
 and everything else stays the same.
+
+\begin{example}
+Consider
+\[
+\mathsf{let}\ x=\mathsf{uniform}(0,1)\ \mathsf{in}\
+\mathsf{let}\ y=\mathsf{uniform}(0,1)\ \mathsf{in}\
+x\cdot y.
+\]
+The two draws introduce fresh variables $a$ and $b$, by \textsc{Uniform}.
+By \textsc{Let}, 
+\[
+\Delta =
+x:(\real{a},\{a\}),\,
+y:(\real{b},\{b\}).
+\]
+By \textsc{Var},
+\[
+\Delta \vdash x \Rightarrow \real{a}
+  \mid \{a\} \mid \varnothing,
+\qquad
+\Delta \vdash y \Rightarrow \real{b}
+  \mid \{b\} \mid \varnothing.
+\]
+Thus, \textsc{Mul} introduces a fresh variable $c$ and gives
+\[
+\Delta \vdash x\cdot y \Rightarrow \real{c}
+  \mid \{a,b\}
+  \mid
+  \{\real{a}<:\real{c},\
+    \real{b}<:\real{c},\
+    \mathsf{sep}(\{a\},\{b\})\}.
+\]
+Since $\{a\}\cap\{b\}=\varnothing$, the separation constraint
+reduces to no additional constraints.
+The subtype constraints reduce to $a\leq c$ and $b\leq c$,
+where $\G\leq\E$. Together with the constraints from the
+constant distribution parameters, these admit the greatest
+solution
+\[
+a=b=c=\E.
+\]
+Hence both draws can be replaced by their means.
+
+(In contrast, for $x\cdot x$, \textsc{Mul} generates
+$\mathsf{sep}(\{a\},\{a\})$, which reduces to $a=\G$.)
+\end{example}
+
+\section{Soundness}
+TODO
 
 \newpage
 
