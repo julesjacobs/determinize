@@ -3,7 +3,7 @@ import { prettyExpr } from "./compiler/pretty.ts";
 import { affineConst, affineToNumber, evalAffine } from "./runtime/affine.ts";
 import { meanDistribution } from "./runtime/distributions.ts";
 import type { Binding, CoupledTrace, Frame } from "./runtime/semantics.ts";
-import { isValue, runCoupledTrace } from "./runtime/semantics.ts";
+import { coupledTraceSteps, isValue, runCoupledTrace } from "./runtime/semantics.ts";
 import type { RunOutcome } from "./statistics.ts";
 
 /**
@@ -31,6 +31,11 @@ export const maxSyncSteps = 200;
  */
 export function runCoupling(source: string, seed: number): CoupledTrace {
   return runCoupledTrace(source, seed, maxSymbolicSteps, maxSyncSteps, maxShownSize);
+}
+
+/** `runCoupling`, which yields before each frame. */
+export function couplingSteps(source: string, seed: number) {
+  return coupledTraceSteps(source, seed, maxSymbolicSteps, maxSyncSteps, maxShownSize);
 }
 
 /** Whether every check of a frame passed. */

@@ -1,40 +1,25 @@
 // The figure of both programs' Markov chains, below the distributions: each program's chain with
-// its probability-1 steps contracted, laid out by Graphviz in the chain worker and drawn here in
-// the tokens' colours, the source in outline and the determinized program solid; or, where there's
-// nothing to draw, a sentence: a single node, a chain larger than the figure draws, or why the
-// program has no model. A table of each chain's transitions is the figure's equivalent and its
+// its probability-1 steps contracted, laid out by Graphviz in the playground's runner and drawn here
+// in the tokens' colours, the source in outline and the determinized program solid; or, where
+// there's nothing to draw, a sentence: a single node, a chain larger than the figure draws, or why
+// the program has no model. A table of each chain's transitions is the figure's equivalent and its
 // keyboard layer. Hovering a node, or a row, highlights it and the sites of its draws in both
-// program panes. A button in the exact values' header shows and hides the figure, wherever a
-// program has a chain; the figure opens only on that action, so that Graphviz's bundle loads only
-// then, and shows at once what needs no layout. A new program's drawing replaces the last once it
-// is laid out. Where a drawing is wider than its column, the columns stack. What the drawings are,
-// the "i" beside the title says, on hover or on a click.
+// program panes. A button beside the exact values shows and hides the figure, wherever a program
+// has a chain; the chains' outputs run only while it is open, so that Graphviz loads only then. A
+// new program's drawing replaces the last once it is laid out. Where a drawing is wider than its
+// column, the columns stack. What the drawings are, the "i" beside the title says, on hover or on a
+// click.
 import type { ReadonlySignal } from "@preact/signals-core";
 import { effect } from "@preact/signals-core";
-import type { ChainLayout, ChainText, EdgeLayout, NodeText, Point } from "../core/chain-layout.ts";
-import {
-  addend,
-  chainDots,
-  chainText,
-  lineHeight,
-  numberAdvance,
-  numberGap,
-  padding,
-  sourceLines,
-} from "../core/chain-layout.ts";
-import type { PrintedSpan } from "../core/compiler/pretty.ts";
-import type { ChainData, ExactState, Range } from "../core/exact.ts";
-import { chainCap } from "../core/exact.ts";
-import { add, fraction, rational } from "../core/finite/rational.ts";
-import type { LayoutClient } from "./chain-client.ts";
-import { minus, thin } from "./charts.ts";
-import { reasonText } from "./exact-view.ts";
+import type { ChainLayout, EdgeLayout, NodeText, Point } from "../core/chain-layout.ts";
+import { addend, lineHeight, numberAdvance, numberGap, padding } from "../core/chain-layout.ts";
+import type { Range } from "../core/exact.ts";
+import { thin } from "../core/format.ts";
+import type { ChainPane } from "../core/panes.ts";
 import { escapeHtml } from "./html.ts";
-import { printedRange } from "./linking.ts";
-import type { ExactValues, Store } from "./store.ts";
+import type { Store, Subject } from "./store.ts";
 
-type Subject = "source" | "determinized";
-type Drawn = Extract<ChainData, { kind: "chain" }>;
+type Drawing = Extract<ChainPane, { kind: "drawing" }>;
 
 const subjects: Subject[] = ["source", "determinized"];
 const names: Record<Subject, string> = { source: "Source", determinized: "Determinized" };
@@ -49,97 +34,12 @@ const margin = 4;
 
 export interface ChainElements {
   figure: HTMLElement;
-  /** The button that shows and hides the figure. */
-  toggle: HTMLButtonElement;
   /** The "i" button, and the popover that it shows. */
   info: HTMLButtonElement;
   about: HTMLElement;
   key: HTMLElement;
-  columns: Record<Subject, { count: HTMLElement; body: HTMLElement; table: HTMLElement }>;
-}
-
-/** The determinized pane: the program it shows, its printed text, and where in the text each
- * node of the program is. */
-export interface PrintedProgram {
-  source: string;
-  text: string;
-  spans: PrintedSpan[];
-}
-
-/** What a column shows: a drawing, or a sentence. */
-type Column =
-  | { kind: "drawing"; states: number; chain: Drawn; text: ChainText; dots: string[] }
-  | { kind: "sentence"; states: number | null; sentence: string };
-
-function parse(text: string) {
-  const [num, den = "1"] = text.split("/");
-  return rational(BigInt(num), BigInt(den));
-}
-
-/** What a chain of a single node that doesn't branch says. */
-function single(subject: Subject, chain: Drawn) {
-  const [node] = chain.nodes;
-  const lead = subject === "source" ? "It makes no random choice" : "No random choice remains";
-  if (node.kind === "returned") {
-    const value = fraction(add(parse(chain.entry), parse(node.value)));
-    return `${lead}: it returns ${minus(value)} with probability 1.`;
-  }
-  if (node.kind === "rejected") return `${lead}: it is rejected with probability 1.`;
-  return `${lead}: it diverges with probability 1.`;
-}
-
-/** The lines of the determinized pane where `sites` of the source are printed, if it shows the
- * program of `source` and prints every one of them. */
-function printedLines(printed: PrintedProgram, source: string) {
-  return (sites: Range[]) => {
-    if (printed.source !== source) return null;
-    const lines: number[] = [];
-    for (const { from, to } of sites) {
-      const range = printedRange(printed.spans, { from, to, headTo: to });
-      if (!range) return null;
-      lines.push(printed.text.slice(0, range.from).split("\n").length);
-    }
-    return lines;
-  };
-}
-
-/** Whether a program has a chain: its model is complete. */
-function hasChain(state: ExactState) {
-  return state.kind === "finite" || state.kind === "too many";
-}
-
-/** What a program's column shows, from its exploration. The determinized program's lines are
- * those of its pane. */
-function columnOf(
-  subject: Subject,
-  state: ExactState,
-  exact: ExactValues,
-  printed: PrintedProgram,
-): Column {
-  if (state.kind === "exploring" || state.kind === "solving") {
-    return { kind: "sentence", states: null, sentence: "Exploring the model…" };
-  }
-  if (state.kind !== "finite" && state.kind !== "too many") {
-    const reason = reasonText(state, exact.source) ?? "";
-    return { kind: "sentence", states: null, sentence: reason };
-  }
-  const { chain, states } = state;
-  if (chain.kind === "too large") {
-    return {
-      kind: "sentence",
-      states,
-      sentence: `Its states contract to ${thin(chain.nodes)} nodes and ${thin(chain.edges)} transitions, more than this figure draws (${chainCap.nodes} nodes and ${chainCap.edges} transitions).`,
-    };
-  }
-  // A single branch, which draws forever, is drawn with its loop.
-  if (chain.nodes.length === 1 && chain.nodes[0].kind !== "branch") {
-    return { kind: "sentence", states, sentence: single(subject, chain) };
-  }
-  const inPane = printedLines(printed, exact.source);
-  const lines = (sites: Range[]) =>
-    (subject === "determinized" && inPane(sites)) || sourceLines(sites, exact.source);
-  const text = chainText(chain, exact.source, true, lines);
-  return { kind: "drawing", states, chain, text, dots: chainDots(text, chain.edges) };
+  /** The number of each program's states and nodes, beside its name. */
+  counts: Record<Subject, HTMLElement>;
 }
 
 const f1 = (value: number) => String(Math.round(value * 10) / 10);
@@ -228,12 +128,7 @@ function nodeCell(text: NodeText, sums: boolean) {
 }
 
 /** The SVG of a laid-out chain, with its title and description. */
-function svgMarkup(
-  subject: Subject,
-  column: Extract<Column, { kind: "drawing" }>,
-  layout: ChainLayout,
-) {
-  const { text, chain, states } = column;
+function svgMarkup(subject: Subject, { text, chain, states, layout }: Drawing) {
   const width = Math.ceil(layout.width + 2 * margin);
   const height = Math.ceil(layout.height + 2 * margin);
   const entry = edgeMarkup(layout.entry, text.entry, "start");
@@ -246,8 +141,7 @@ function svgMarkup(
 }
 
 /** The transitions of a chain as a table: from the start and from each node. */
-function tableMarkup(subject: Subject, column: Extract<Column, { kind: "drawing" }>) {
-  const { text, chain } = column;
+function tableMarkup(subject: Subject, { text, chain }: Drawing) {
   const { sums } = text;
   const node = (i: number) =>
     `<span class="node-number">${i + 1}</span> ${nodeCell(text.nodes[i], sums)}`;
@@ -284,96 +178,88 @@ function keyMarkup(kinds: Set<NodeText["kind"]>, sums: boolean) {
   return shapes + plus;
 }
 
-export function mountChainView(
-  elements: ChainElements,
-  store: Pick<Store, "chainsOpen" | "chainSites" | "followLinked" | "analysis" | "checkedSource">,
-  shown: ReadonlySignal<ExactValues | null>,
-  printed: () => PrintedProgram,
-  layoutChain: LayoutClient,
+/** The pane of a program's drawing, or of the sentence in its place. */
+export function chainPane(
+  host: HTMLElement,
+  data: ReadonlySignal<ChainPane>,
+  store: Store,
+  subject: Subject,
 ) {
-  const { figure, toggle, info, about, key, columns } = elements;
-  /** Layouts by their dot sources, the latest few. */
-  const layouts = new Map<string, Promise<ChainLayout>>();
-  const kept = 8;
-  /** The plan of the columns as last laid out, and whether they show anything. */
-  let written = "";
-  let painted = false;
-  let generation = 0;
-  /** The program of the drawings, and the columns as drawn, for the linked highlighting. */
-  let drawnSource = "";
-  let drawn: Partial<Record<Subject, Extract<Column, { kind: "drawing" }>>> = {};
-
-  function layoutOf(dots: string[], chain: Drawn) {
-    const key = dots.join("\n");
-    let layout = layouts.get(key);
-    if (!layout) {
-      layout = layoutChain({ dots, nodes: chain.nodes.length, edges: chain.edges.length });
-      layouts.set(key, layout);
-      // A failed layout is tried again with the next program.
-      layout.catch(() => layouts.delete(key));
-      for (const old of [...layouts.keys()].slice(0, -kept)) layouts.delete(old);
+  effect(() => {
+    const pane = data.value;
+    if (pane.kind === "sentence") {
+      // A failure keeps Graphviz's message for whoever looks.
+      const title = pane.detail ? ` title="${escapeHtml(pane.detail)}"` : "";
+      host.innerHTML = `<p class="chain-note"${title}>${escapeHtml(pane.sentence)}</p>`;
+    } else {
+      host.innerHTML = `<div class="chain-scroll">${svgMarkup(subject, pane)}</div>`;
     }
-    return layout;
-  }
+  });
+  effect(() => {
+    const open = store.chainsOpen.value && store.chainsAvailable.value;
+    store.chains[subject].value = open ? data.value : undefined;
+  });
+}
 
-  /** Writes the columns of `planned` with the layouts of their drawings: laid out, still to come,
-   * or failed. */
-  function write(
-    exact: ExactValues,
-    planned: Record<Subject, Column>,
-    laid: (ChainLayout | "pending" | Error | null)[],
-  ) {
+/** The pane of a chain's transitions. */
+export function transitionsPane(
+  host: HTMLElement,
+  data: ReadonlySignal<ChainPane>,
+  _store: Store,
+  subject: Subject,
+) {
+  effect(() => {
+    host.innerHTML = data.value.kind === "drawing" ? tableMarkup(subject, data.value) : "";
+  });
+}
+
+/** The figure around the panes. */
+export function mountChains(elements: ChainElements, store: Store) {
+  const { figure, info, about, key, counts } = elements;
+
+  // The figure shows while it is open and a program has a chain.
+  effect(() => {
+    const open = store.chainsOpen.value && store.chainsAvailable.value;
+    figure.hidden = !open;
+    if (open) return;
+    store.chainsShown.value = false;
+    store.chainSites.value = null;
+  });
+  effect(() => {
+    const busy = [store.runs["source-chain"], store.runs["determinized-chain"]].some(
+      (run) => run.value !== "idle",
+    );
+    if (busy) figure.setAttribute("aria-busy", "true");
+    else figure.removeAttribute("aria-busy");
+    if (busy || !store.revealChains.value || figure.hidden || !store.chainsShown.value) return;
+    // The figure that a click opened comes into view once it is drawn, where it starts below the
+    // middle of the window.
+    store.revealChains.value = false;
+    if (figure.getBoundingClientRect().top > window.innerHeight / 2) {
+      figure.scrollIntoView({ block: "start", behavior: "instant" });
+    }
+  });
+  effect(() => {
     const kinds = new Set<NodeText["kind"]>();
     let sums = false;
-    drawn = {};
-    drawnSource = exact.source;
-    for (const [i, subject] of subjects.entries()) {
-      const column = planned[subject];
-      const { count, body, table } = columns[subject];
-      const layout = laid[i];
-      const states = column.states === null ? "" : `${thin(column.states)} machine states`;
-      if (
-        column.kind === "sentence" ||
-        !layout ||
-        layout === "pending" ||
-        layout instanceof Error
-      ) {
-        const sentence =
-          column.kind === "sentence"
-            ? column.sentence
-            : layout === "pending"
-              ? "Laying out the chain…"
-              : "The layout of this chain failed.";
-        // A failure keeps Graphviz's message for whoever looks.
-        const title = layout instanceof Error ? ` title="${escapeHtml(layout.message)}"` : "";
-        count.textContent = states;
-        body.innerHTML = `<p class="chain-note"${title}>${escapeHtml(sentence)}</p>`;
-        table.innerHTML = "";
-        continue;
-      }
-      drawn[subject] = column;
-      for (const node of column.text.nodes) kinds.add(node.kind);
-      sums ||= column.text.sums;
-      count.textContent = `${states}, drawn as ${column.chain.nodes.length}`;
-      body.innerHTML = `<div class="chain-scroll">${svgMarkup(subject, column, layout)}</div>`;
-      table.innerHTML = tableMarkup(subject, column);
+    for (const subject of subjects) {
+      const pane = store.chains[subject].value;
+      const states = pane?.states == null ? "" : `${thin(pane.states)} machine states`;
+      if (pane?.kind === "drawing") {
+        for (const node of pane.text.nodes) kinds.add(node.kind);
+        sums ||= pane.text.sums;
+        counts[subject].textContent = `${states}, drawn as ${pane.chain.nodes.length}`;
+      } else counts[subject].textContent = states;
     }
+    if (store.chainsAvailable.peek() && store.chainsOpen.peek()) store.chainsShown.value = true;
     about.innerHTML = aboutMarkup(sums, kinds.size > 0);
     key.innerHTML = keyMarkup(kinds, sums);
-    painted = true;
     key.hidden = kinds.size === 0;
     figure.querySelector<HTMLElement>(".chain-tables")?.toggleAttribute("hidden", kinds.size === 0);
     fit();
     showStarts();
     highlight(null, null);
-    if (reveal) {
-      reveal = false;
-      // Where the figure starts below the middle of the window, it scrolls into view at once.
-      if (figure.getBoundingClientRect().top > window.innerHeight / 2) {
-        figure.scrollIntoView({ block: "start", behavior: "instant" });
-      }
-    }
-  }
+  });
 
   /** Stacks the columns where a drawing is wider than its column beside the other, and lets a
    * drawing's region take the focus, as a named region, where it still scrolls. */
@@ -410,111 +296,19 @@ export function mountChainView(
       region.scrollLeft = x - region.clientWidth / 2;
     }
   }
-  new ResizeObserver(fit).observe(figure);
+  new ResizeObserver(() => {
+    fit();
+    showStarts();
+  }).observe(figure);
 
   mountInfo(info, about);
-
-  /** Marks the figure as busy, `aria-busy="true"`, or not. */
-  function busy(on: boolean) {
-    if (on) figure.setAttribute("aria-busy", "true");
-    else figure.removeAttribute("aria-busy");
-  }
-
-  /** Forgets the drawings, so that the figure shows the current program's when it shows again. */
-  function forget() {
-    generation += 1;
-    written = "";
-    painted = false;
-    drawn = {};
-    busy(false);
-    for (const subject of subjects) {
-      const { count, body, table } = columns[subject];
-      for (const part of [count, body, table]) part.replaceChildren();
-    }
-    store.chainSites.value = null;
-  }
-
-  /** Whether a click opened the figure, which then comes into view once it is drawn. */
-  let reveal = false;
-  toggle.addEventListener("click", () => {
-    store.chainsOpen.value = !store.chainsOpen.peek();
-    reveal = store.chainsOpen.peek();
-  });
-
-  effect(() => {
-    const open = store.chainsOpen.value;
-    const exact = shown.value;
-    const result = store.analysis.value;
-    const checked = store.checkedSource.value;
-    // There is something to show where one of the programs that the exact rows show has a chain;
-    // an open figure keeps the last program's while a new one is explored.
-    const runnable = result.ok && result.type.startsWith("float");
-    const states = exact ? [exact.programs.source, exact.programs.determinized] : [];
-    const exploring = states.some(
-      (state) => state.kind === "exploring" || state.kind === "solving",
-    );
-    const drawing = states.some(hasChain) || (painted && (exploring || exact?.source !== checked));
-    const available = !!exact && runnable && drawing;
-    toggle.classList.toggle("absent", !available);
-    toggle.setAttribute("aria-expanded", String(open && available));
-    toggle.textContent = open ? "Hide the Markov chains" : "Show the Markov chains";
-    figure.hidden = !open || !available;
-    if (figure.hidden || !exact) {
-      forget();
-      return;
-    }
-    // Until the new program's first runs come in, the exact rows and the figure show the last.
-    const stale = exact.source !== checked;
-    const pane = printed();
-    const planned = {
-      source: columnOf("source", exact.programs.source, exact, pane),
-      determinized: columnOf("determinized", exact.programs.determinized, exact, pane),
-    };
-    const plan = JSON.stringify([exact.source, planned]);
-    if (stale && painted) {
-      busy(true);
-      return;
-    }
-    if (plan === written) return;
-    generation += 1;
-    const mine = generation;
-    // While a new program is explored, the figure keeps what it shows.
-    if (!exact.done && painted) {
-      written = "";
-      busy(true);
-      return;
-    }
-    written = plan;
-    const pending = subjects.map((subject) => {
-      const column = planned[subject];
-      return column.kind === "drawing" ? layoutOf(column.dots, column.chain) : null;
-    });
-    const waiting = pending.some((layout) => layout !== null);
-    busy(stale || !exact.done || waiting);
-    // A first opening shows at once what needs no layout, and says where a drawing is to come;
-    // later, the previous drawing stays until the new one is laid out.
-    if (!painted && waiting)
-      write(
-        exact,
-        planned,
-        pending.map((layout) => layout && "pending"),
-      );
-    void Promise.all(
-      pending.map((layout) => layout?.catch((error: unknown) => new Error(String(error))) ?? null),
-    ).then((laid) => {
-      if (mine !== generation) return;
-      write(exact, planned, laid);
-      // Only the checked program's finished values end the wait.
-      busy(!exact.done || exact.source !== store.checkedSource.peek());
-    });
-  });
 
   /** Highlights the nodes `nodes` of `subject`'s drawing, and the sites of their draws in the
    * panes. */
   function highlight(subject: Subject | null, nodes: number[] | null) {
     for (const node of figure.querySelectorAll(".node.linked")) node.classList.remove("linked");
-    const column = subject && drawn[subject];
-    if (!subject || !column || !nodes) {
+    const pane = subject && store.chains[subject].peek();
+    if (pane?.kind !== "drawing" || !nodes) {
       store.chainSites.value = null;
       return;
     }
@@ -522,10 +316,10 @@ export function mountChainView(
     const sites: Range[] = [];
     for (const index of nodes) {
       svg?.querySelector(`.node[data-node="${index}"]`)?.classList.add("linked");
-      const node = column.chain.nodes[index];
+      const node = pane.chain.nodes[index];
       if (node?.kind === "branch") sites.push(...node.sites);
     }
-    store.chainSites.value = { source: drawnSource, sites };
+    store.chainSites.value = sites;
     // The panes scroll to the sites, where there are any.
     if (sites.length > 0) store.followLinked.value += 1;
   }

@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
-import type { Item } from "@paidia/protocol";
+import { itemsToText } from "@paidia/protocol";
 import type { ProduceContext, Produced } from "@paidia/worker";
 import manifest from "../playground/source.json" with { type: "json" };
 import { examples } from "../src/core/examples.ts";
@@ -37,18 +37,6 @@ function context(text: string) {
 const answered = (produced: Produced) =>
   typeof produced === "string" ? { status: produced, items: [] } : { items: [], ...produced };
 
-/** What the conformance kit compares with an example's expected text. */
-function printed(items: Item[]) {
-  return items
-    .filter((i) => i.kind === "text/plain" || i.kind === "application/vnd.playground.code+json")
-    .map((i) => {
-      if (i.kind === "text/plain") return String(i.data);
-      const { text } = i.data as { text: string };
-      return text.endsWith("\n") ? text : `${text}\n`;
-    })
-    .join("");
-}
-
 const sourceOf = (path: string) => {
   const local = join(playground, path);
   return readFileSync(existsSync(local) ? local : join(repository, path), "utf8");
@@ -61,7 +49,7 @@ for (const example of manifest.examples) {
     for (const output of manifest.outputs.filter((o) => o.triggers.includes("run"))) {
       const result = answered(await outputs[output.id](ctx));
       assert.equal(result.status, "status" in example ? example.status : "ok", output.id);
-      text += printed(result.items);
+      text += itemsToText(result.items);
     }
     const path = join(playground, example.expected);
     if (process.env.UPDATE_PLAYGROUND) {
@@ -142,10 +130,22 @@ test("playground: a program that Lean rejects makes every change output answer a
   }
 });
 
-test("playground: hover gives types and modes", () => {
+test("playground: hover gives types and modes, with their reasons", () => {
   const text = "let x = uniform(0, 1) in\nlet y = gaussian(x, 1) in\nx * y";
   assert.match(hover(text, { line: 2, character: 0 }) ?? "", /x : float\[G\]/);
-  assert.match(hover(text, { line: 1, character: 9 }) ?? "", /Mode E/);
+  assert.match(
+    hover(text, { line: 1, character: 9 }) ?? "",
+    /Mode E: .* The output depends on this draw affinely\./,
+  );
+  assert.match(hover(text, { line: 0, character: 9 }) ?? "", /on this draw non-affinely\./);
+  assert.match(
+    hover("flip(0.5)", { line: 0, character: 0 }) ?? "",
+    /Mode G: .* a flip is always G\./s,
+  );
+  assert.match(
+    hover("uniform[G](0, 1)", { line: 0, character: 0 }) ?? "",
+    /Mode G, as written: the draw stays random, and both programs share it\.\n/,
+  );
   assert.match(hover("let x =", { line: 0, character: 1 }) ?? "", /binds x/);
 });
 

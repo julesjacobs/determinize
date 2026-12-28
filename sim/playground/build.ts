@@ -1,25 +1,24 @@
 // Builds the source of the playground's language package into <out> (default playground/build): its
-// workers, each bundled into one classic script, as the playground's sandbox frame starts it; the
-// grammar; source.json; and the examples that source.json names, each from playground/ or else
-// from the repository, with its expected output from playground/. `paidia package`, or
-// `lib.mkLanguage` of github.com/paidia-dev/paidia (flake-modules/playground.nix), makes the
-// package of it.
+// workers, each bundled into one classic script, as the playground's sandbox frame starts it;
+// Graphviz; the grammar; source.json; and the examples that source.json names, each from
+// playground/ or else from the repository, with its expected output from playground/.
+// `paidia package`, or `lib.mkLanguage` of github.com/paidia-dev/paidia
+// (flake-modules/playground.nix), makes the package of it.
 
 import { existsSync } from "node:fs";
 import { copyFile, mkdir, rm } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
+import type { BuildOptions } from "esbuild";
 import { build } from "esbuild";
 import manifest from "./source.json" with { type: "json" };
 
 const here = import.meta.dirname;
 const repository = join(here, "..", "..");
-const out = process.argv[2] ?? join(here, "build");
+const out = resolve(process.argv[2] ?? join(here, "build"));
 
 await rm(out, { recursive: true, force: true });
 await mkdir(out, { recursive: true });
-await build({
-  entryPoints: manifest.workers.map(({ id }) => join(here, "..", "src", "playground", `${id}.ts`)),
-  outdir: out,
+const bundle: BuildOptions = {
   bundle: true,
   format: "iife",
   minify: true,
@@ -27,6 +26,20 @@ await build({
   // node_modules holds links into the Nix store; see ../build.ts.
   preserveSymlinks: true,
   logLevel: "warning",
+};
+await build({
+  ...bundle,
+  entryPoints: manifest.workers.map(({ id }) => join(here, "..", "src", "playground", `${id}.ts`)),
+  outdir: out,
+});
+// Graphviz (WebAssembly), which the runner loads as the global `Graphviz` for the first chain that
+// the simulator's page asks for.
+await build({
+  ...bundle,
+  absWorkingDir: join(here, ".."),
+  entryPoints: ["@viz-js/viz"],
+  globalName: "Graphviz",
+  outfile: join(out, "viz.js"),
 });
 
 const copy = async (path: string, from: string) => {

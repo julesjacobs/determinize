@@ -1,16 +1,16 @@
 // The figure of the programs' Markov chains: shown and hidden by its button wherever a program's
-// chain is a diagram, its Graphviz bundle loaded only then, drawn on the page's thread from disk;
+// chain is a diagram, its Graphviz bundle loaded only then;
 // the "i" that says what it is; its nodes and its table's rows highlighting their sites in the
 // panes; the rewards on the way; the sentences in place of a drawing; the link that carries it
 // open; its layout at 390 and 1440 px, its labels' widths and its accessibility.
 import { readFileSync } from "node:fs";
-import { fileURLToPath, pathToFileURL } from "node:url";
 import { deflateRawSync, inflateRawSync } from "node:zlib";
 import { AxeBuilder } from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 import { expect, test } from "@playwright/test";
 import { advance, numberAdvance, numberGap, padding } from "../src/core/chain-layout.ts";
 import type { Store } from "../src/ui/store.ts";
+import { installWrite } from "./write.ts";
 
 declare global {
   interface Window {
@@ -19,13 +19,13 @@ declare global {
 }
 
 const simulator = "sim/";
-const fromDisk = pathToFileURL(fileURLToPath(new URL("../dist/index.html", import.meta.url))).href;
 
 /** How long a layout may take on CI's runners: the first starts Graphviz's WebAssembly. */
 const layoutTimeout = 30_000;
 
 const errors = new WeakMap<Page, string[]>();
-test.beforeEach(({ page }) => {
+test.beforeEach(async ({ page }) => {
+  await installWrite(page);
   const seen: string[] = [];
   errors.set(page, seen);
   page.on("pageerror", (error) => seen.push(error.message));
@@ -73,12 +73,17 @@ async function show(page: Page) {
   await drawn(page);
 }
 
-/** The numbers of the lines that an editor highlights. */
-function linkedLines(page: Page, editor: string) {
+const sourceLines = "#program .cm-line";
+const determinizedLines = ".program-code .code-line";
+
+/** The numbers of the highlighted ones among a program pane's `lines`. */
+function linkedLines(page: Page, lines: string) {
   return page
-    .locator(`${editor} .cm-line`)
-    .evaluateAll((lines) =>
-      lines.flatMap((line, i) => (line.classList.contains("cm-linked") ? [i + 1] : [])),
+    .locator(lines)
+    .evaluateAll((all) =>
+      all.flatMap((line, i) =>
+        line.classList.contains("linked") || line.querySelector(".pg-linked") ? [i + 1] : [],
+      ),
     );
 }
 
@@ -201,39 +206,39 @@ test("the i beside the title says what the drawings are, on hover and on a click
   expect(box && box.x >= 0 && box.x + box.width <= 390).toBe(true);
 });
 
+/** The name of Graphviz's file in the playgrounds directory: its hash. */
+async function graphvizFile(page: Page) {
+  const base = "sim/paidia/";
+  const index = await (await page.request.get(`${base}index.json`)).json();
+  const manifest = await (
+    await page.request.get(`${base}${index.packages[0].path}manifest.json`)
+  ).json();
+  const files = manifest.workers.flatMap(
+    (worker: { variants: { files: { path: string; hash: string }[] }[] }) =>
+      worker.variants.flatMap((variant) => variant.files),
+  );
+  return `${files.find((file: { path: string }) => file.path === "viz.js").hash}.js`;
+}
+
 test("the chain bundle is loaded only when a reader first shows the chains", async ({ page }) => {
   const requested: string[] = [];
   page.on("request", (request) => requested.push(new URL(request.url()).pathname));
-  const workers: string[] = [];
-  page.on("worker", (worker) => workers.push(new URL(worker.url()).pathname));
   await page.goto(simulator);
   await pick(page, "Noisy iteration");
   await expect(toggle(page)).not.toHaveClass(/\babsent\b/);
   await expect(page.locator("[aria-busy=true]")).toHaveCount(0, { timeout: 30_000 });
-  const bundle = (path: string) => path.endsWith("/chain-worker.js");
+  const graphviz = await graphvizFile(page);
+  const bundle = (path: string) => path.endsWith(graphviz);
   expect(requested.filter(bundle)).toEqual([]);
-  expect(workers.filter(bundle)).toEqual([]);
   await show(page);
-  expect(workers.filter(bundle)).toEqual(["/determinize/sim/chain-worker.js"]);
-  // Another program's chains are laid out by the same worker. Its gallery link, like every
+  expect(requested.filter(bundle)).toHaveLength(1);
+  // Another program's chains are laid out by the same copy. Its gallery link, like every
   // example's but the showcase's, opens with the figure closed.
   await pick(page, "Retransmission");
   await expect(figure(page)).toBeHidden();
   await show(page);
   await expect(page.locator("#chain-det .node")).toHaveCount(8);
-  expect(workers.filter(bundle)).toHaveLength(1);
-});
-
-test("from disk, the chains are drawn on the page's thread", async ({ page }) => {
-  const train =
-    "let express = flip(0.3) in\nlet delay = discrete(0.25, 0.5, *) in\nif express then delay else 4 * delay";
-  const workers: string[] = [];
-  page.on("worker", (worker) => workers.push(worker.url()));
-  await page.goto(`${fromDisk}${fragment(train, { chains: true })}`);
-  await drawn(page);
-  await expect(page.locator("#chain-source .node")).toHaveCount(8);
-  await expect(page.locator("#chain-det .node")).toHaveCount(3);
-  expect(workers).toEqual([]);
+  expect(requested.filter(bundle)).toHaveLength(1);
 });
 
 test("a node and a table's row highlight their sites in both panes", async ({ page }) => {
@@ -244,11 +249,11 @@ test("a node and a table's row highlight their sites in both panes", async ({ pa
   await delay.hover();
   await expect(delay).toHaveClass(/\blinked\b/);
   // The E draw on line 2, and in the determinized pane the mean that replaced it.
-  await expect.poll(() => linkedLines(page, "#editor")).toEqual([2]);
-  await expect.poll(() => linkedLines(page, "#determinized-editor")).toEqual([2]);
+  await expect.poll(() => linkedLines(page, sourceLines)).toEqual([2]);
+  await expect.poll(() => linkedLines(page, determinizedLines)).toEqual([2]);
   // A return highlights no site.
   await page.locator('#chain-source .node[data-node="3"]').hover();
-  await expect.poll(() => linkedLines(page, "#editor")).toEqual([]);
+  await expect.poll(() => linkedLines(page, sourceLines)).toEqual([]);
   await page.mouse.move(0, 0);
   await expect(page.locator("#chains .node.linked")).toHaveCount(0);
 
@@ -259,14 +264,14 @@ test("a node and a table's row highlight their sites in both panes", async ({ pa
   await expect(row).toContainText("returns 4");
   await row.focus();
   await expect(page.locator("#chain-det .node.linked")).toHaveCount(2);
-  await expect.poll(() => linkedLines(page, "#editor")).toEqual([1]);
-  await expect.poll(() => linkedLines(page, "#determinized-editor")).toEqual([1]);
+  await expect.poll(() => linkedLines(page, sourceLines)).toEqual([1]);
+  await expect.poll(() => linkedLines(page, determinizedLines)).toEqual([1]);
   // The pointer passing over the drawing and leaving the figure returns to the focused row.
   await delay.hover();
-  await expect.poll(() => linkedLines(page, "#editor")).toEqual([2]);
+  await expect.poll(() => linkedLines(page, sourceLines)).toEqual([2]);
   await page.mouse.move(0, 0);
   await expect(page.locator("#chain-det .node.linked")).toHaveCount(2);
-  await expect.poll(() => linkedLines(page, "#editor")).toEqual([1]);
+  await expect.poll(() => linkedLines(page, sourceLines)).toEqual([1]);
 });
 
 test("the determinized program's nodes name the lines of its own pane", async ({ page }) => {
@@ -275,7 +280,7 @@ test("the determinized program's nodes name the lines of its own pane", async ({
   await show(page);
   const nodes = page.locator("#chain-det .node.branch");
   await expect(nodes).toHaveCount(6);
-  const lines = await page.locator("#determinized-editor .cm-line").allTextContents();
+  const lines = await page.locator(determinizedLines).allTextContents();
   for (const where of await nodes.locator(".where").allTextContents()) {
     const line = Number(/^line (\d+)$/.exec(where)?.[1]);
     expect(lines[line - 1], where).toContain("bernoulli[G]");
@@ -284,7 +289,7 @@ test("the determinized program's nodes name the lines of its own pane", async ({
   const first = nodes.first();
   const line = Number((await first.locator(".where").textContent())?.replace("line ", ""));
   await first.hover();
-  await expect.poll(() => linkedLines(page, "#determinized-editor")).toEqual([line]);
+  await expect.poll(() => linkedLines(page, determinizedLines)).toEqual([line]);
   // A node that stands for two sites names both of their lines, in each program's own pane.
   const rejection = readFileSync(
     new URL("../../examples/loops/geometric-rejection.det", import.meta.url),
@@ -295,7 +300,7 @@ test("the determinized program's nodes name the lines of its own pane", async ({
   const where = (column: string) => page.locator(`${column} .node.branch .where`).allTextContents();
   expect(new Set(await where("#chain-source"))).toEqual(new Set(["lines 2 or 3"]));
   const [one, two] = (await where("#chain-det"))[0].match(/\d+/g)?.map(Number) ?? [];
-  const pane = await page.locator("#determinized-editor .cm-line").allTextContents();
+  const pane = await page.locator(determinizedLines).allTextContents();
   for (const n of [one, two]) expect(pane[n - 1]).toContain("bernoulli[G](0.5)");
   expect(new Set(await where("#chain-det")).size).toBe(1);
 });
@@ -307,7 +312,7 @@ test("the figure hides where no program has a chain, and comes back open", async
   const commit = (source: string) =>
     page.evaluate(async (text) => {
       const store = await window.DeterminizeSim.ready;
-      store.source.value = text;
+      window.write(store, text);
       store.commitSource();
     }, source);
   await commit("let x = uniform(0, 1) in x * x");
@@ -590,7 +595,7 @@ test("a first opening shows at once what needs no layout, busy until the drawing
   const held = new Promise<void>((resolve) => {
     release = resolve;
   });
-  await page.route("**/chain-worker.js*", async (route) => {
+  await page.route(`**/${await graphvizFile(page)}`, async (route) => {
     await held;
     await route.continue();
   });
@@ -602,7 +607,7 @@ test("a first opening shows at once what needs no layout, busy until the drawing
   await expect(page.locator("#chain-source")).toHaveText(
     "The Gaussian draw on line 3 is continuous.",
   );
-  await expect(page.locator("#chain-det")).toHaveText("Laying out the chain…");
+  await expect(page.locator("#chain-det .chain-note")).toHaveText("Laying out the chain…");
   await expect(page.locator(".chain-tables")).toBeHidden();
   release();
   await drawn(page);
@@ -614,42 +619,15 @@ test("a first opening shows at once what needs no layout, busy until the drawing
 test("a drawing that lands for a program already replaced leaves the figure busy", async ({
   page,
 }) => {
-  // Layout requests wait while `hold` is set, until `held` sends them.
-  await page.addInitScript(() => {
-    const send = Worker.prototype.postMessage;
-    const scope = window as unknown as { hold?: boolean; held?: () => void };
-    Worker.prototype.postMessage = function (this: Worker, data: unknown, ...rest: []) {
-      if (scope.hold && (data as { type?: string })?.type === "chain-layout") {
-        scope.held = () => send.call(this, data, ...rest);
-        return;
-      }
-      return send.call(this, data, ...rest);
-    } as typeof send;
-  });
   await page.goto(simulator);
   await pick(page, "Train delay");
   await drawn(page);
   const commit = (source: string) =>
     page.evaluate(async (text) => {
       const store = await window.DeterminizeSim.ready;
-      store.source.value = text;
+      window.write(store, text);
       store.commitSource();
     }, source);
-  await page.evaluate(() => {
-    (window as unknown as { hold: boolean }).hold = true;
-  });
-  const replaced = "3 + (if flip(0.25) then 0 - 2 else 5)";
-  await commit(replaced);
-  // Its values are done, and its layout is held.
-  await expect
-    .poll(() =>
-      page.evaluate(async () => {
-        const exact = (await window.DeterminizeSim.ready).exact.value;
-        return exact?.done ? exact.source : null;
-      }),
-    )
-    .toBe(replaced);
-  await expect.poll(() => page.evaluate(() => !!(window as { held?: unknown }).held)).toBe(true);
   // Each change of the figure: whether it is busy, the source's nodes, and the checked program.
   await page.evaluate(async () => {
     const store = await window.DeterminizeSim.ready;
@@ -657,20 +635,18 @@ test("a drawing that lands for a program already replaced leaves the figure busy
     (window as unknown as { seen: typeof seen }).seen = seen;
     const figure = document.querySelector("#chains") as HTMLElement;
     new MutationObserver(() => {
-      const nodes = figure.querySelectorAll("#chain-source .node").length;
+      const nodes = figure.querySelectorAll('.chain-column[data-subject="source"] .node').length;
       seen.push([figure.getAttribute("aria-busy") === "true", nodes, store.checkedSource.value]);
     }).observe(figure, { attributes: true, childList: true, subtree: true });
   });
-  // A newer program, and at once the held layout of the one it replaces.
+  // A newer program right after the values of the one before it, whose layout is on its way.
+  await commit("3 + (if flip(0.25) then 0 - 2 else 5)");
+  await page.waitForFunction(async () => {
+    const { panes, runs } = await window.DeterminizeSim.ready;
+    return runs.exact.value !== "waiting" && panes.exact.value?.done;
+  });
   const newer = "if flip(0.5) then (if flip(0.5) then 1 else 2) else 3";
-  await page.evaluate(async (text) => {
-    const scope = window as unknown as { hold: boolean; held: () => void };
-    const store = await window.DeterminizeSim.ready;
-    store.source.value = text;
-    store.commitSource();
-    scope.hold = false;
-    scope.held();
-  }, newer);
+  await commit(newer);
   await drawn(page);
   await expect(page.locator("#chain-source .node")).toHaveCount(5);
   const seen = await page.evaluate(
@@ -694,13 +670,13 @@ test("a new program's drawing replaces the last once it is laid out", async ({ p
     (window as unknown as { seen: typeof seen }).seen = seen;
     const figure = document.querySelector("#chains") as HTMLElement;
     new MutationObserver(() => {
-      const nodes = figure.querySelectorAll("#chain-source .node").length;
+      const nodes = figure.querySelectorAll('.chain-column[data-subject="source"] .node').length;
       seen.push([figure.hasAttribute("aria-busy"), nodes]);
     }).observe(figure, { attributes: true, childList: true, subtree: true });
   });
   await page.evaluate(async () => {
     const store = await window.DeterminizeSim.ready;
-    store.source.value = "3 + (if flip(0.25) then 0 - 2 else 5)";
+    window.write(store, "3 + (if flip(0.25) then 0 - 2 else 5)");
     store.commitSource();
   });
   await expect(page.locator("#chain-source .node")).toHaveCount(3, { timeout: layoutTimeout });

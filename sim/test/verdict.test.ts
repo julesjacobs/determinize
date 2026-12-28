@@ -4,11 +4,11 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { analyze } from "../src/core/compiler/analyze.ts";
+import { thin } from "../src/core/format.ts";
 import { runIndex, runnerOf } from "../src/core/sampler.ts";
 import type { FailureKind, Summary } from "../src/core/statistics.ts";
 import { addRuns, failureKind, noRuns, runsOf } from "../src/core/statistics.ts";
-import { thin } from "../src/ui/charts.ts";
-import { compareMeans, premiseVerdict } from "../src/ui/verdict.ts";
+import { compareMeans, premiseVerdict } from "../src/core/verdict.ts";
 
 /** The kind of each failure of Lean's runtime that the port reproduces. Division by zero and
  * invalid distribution parameters are the failures that `DomainSafe` rules out for typed programs

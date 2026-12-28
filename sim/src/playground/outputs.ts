@@ -11,23 +11,33 @@ import type { Expr } from "../core/compiler/ast.ts";
 import type { PrintedSpan } from "../core/compiler/pretty.ts";
 import { prettyExpr, prettyWithSpans } from "../core/compiler/pretty.ts";
 import { sourcePrettyWithSpans } from "../core/compiler/print.ts";
-import type { ChainData, ExactOutcome } from "../core/exact.ts";
-import { outcomeSteps } from "../core/exact.ts";
-import { defaultLimits } from "../core/finite/explore.ts";
-import { rewardExplorer } from "../core/finite/reward.ts";
-import { formatNumber } from "../core/format.ts";
+import type { ChainData, ExactState } from "../core/exact.ts";
+import { modelText, reasonText } from "../core/exact-text.ts";
+import { formatNumber, thin } from "../core/format.ts";
+import type { PaneArgs } from "../core/panes.ts";
 import { affineToNumber, isConcreteAffine } from "../core/runtime/affine.ts";
 import { runIndex, runnerOf, sliceMs } from "../core/sampler.ts";
 import type { RunOutcome, Summary } from "../core/statistics.ts";
 import { addRuns, noRuns, runsOf, statsOf, varianceRatio } from "../core/statistics.ts";
 import { outcomesOf, runCoupling } from "../core/trace.ts";
-import { thin } from "../ui/charts.ts";
-import { modelText, reasonText } from "../ui/exact-view.ts";
+import { premiseVerdict } from "../core/verdict.ts";
 import type { Draw } from "../ui/steps.ts";
 import { stepFacts } from "../ui/steps.ts";
-import { premiseVerdict } from "../ui/verdict.ts";
 import { histogramSvg } from "./histogram.ts";
 import { analysisOf, lines } from "./language.ts";
+import type { PaneContext } from "./panes.ts";
+import {
+  chainPanes,
+  checkPanes,
+  exactPanes,
+  explored,
+  histogramPanes,
+  paneArgs,
+  pause,
+  programPanes,
+  statisticsPanes,
+  stepsPanes,
+} from "./panes.ts";
 
 /** The runs of each program that the outputs of the runs make, at seed 1, as the simulator's first
  * batches. */
@@ -45,12 +55,6 @@ const kinds = {
 };
 
 const subjects = ["Source", "Determinized"] as const;
-
-/** Lets the worker take messages, a cancel among them. */
-async function pause(signal: AbortSignal) {
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  signal.throwIfAborted();
-}
 
 /** A line of text; as a line, it ends the block that the host and the conformance kit print. */
 const text = (data: string, id?: string): Item => ({
@@ -367,48 +371,11 @@ export function steps(document: TextDocument, at = seed): Produced {
   return { status: trace.ok ? "ok" : "error", items };
 }
 
-/** One program's finite model in Lean's additive mode, the CLI's default, and its exact values,
- * explored in slices. */
-async function explored(
-  program: Parameters<typeof rewardExplorer>[0],
-  source: Parameters<typeof rewardExplorer>[1],
-  signal: AbortSignal,
-): Promise<ExactOutcome> {
-  const exploration = rewardExplorer(program, source, defaultLimits);
-  let deadline = 0;
-  const late = () => Date.now() >= deadline;
-  for (;;) {
-    deadline = Date.now() + sliceMs;
-    const result = exploration.run(late);
-    if (result) {
-      const solving = outcomeSteps(result);
-      for (;;) {
-        deadline = Date.now() + sliceMs;
-        let step = solving.next();
-        while (!step.done && !late()) step = solving.next();
-        if (step.done) return step.value;
-        await pause(signal);
-      }
-    }
-    await pause(signal);
-  }
-}
-
-/** Both programs' outcomes, for the last few texts: `exact` and the chains share them. */
-const exactCache = new Map<string, [ExactOutcome, ExactOutcome]>();
-
+/** Both programs' finite models in Lean's additive mode, the CLI's default, and their exact
+ * values. */
 async function exactOf(analysis: Analysis & { ok: true }, key: string, signal: AbortSignal) {
-  let outcomes = exactCache.get(key);
-  if (!outcomes) {
-    const { source, determinized } = analysis.program;
-    outcomes = [
-      await explored(source, source, signal),
-      await explored(determinized, source, signal),
-    ];
-    exactCache.set(key, outcomes);
-    if (exactCache.size > 4) exactCache.delete(exactCache.keys().next().value as string);
-  }
-  return outcomes;
+  const { source, determinized } = await explored(key, analysis, signal);
+  return [source, determinized] as const;
 }
 
 const exactNumber = (q: { fraction: string; value: number } | null) =>
@@ -420,7 +387,7 @@ export async function exact({ document, signal }: ProduceContext): Promise<Produ
   const outcomes = await exactOf(analysis, document.text, signal);
   const items: Item[] = [];
   if (outcomes.some((o) => o.kind === "finite")) {
-    const row = (label: string, f: (o: ExactOutcome & { kind: "finite" }) => string) => [
+    const row = (label: string, f: (o: ExactState & { kind: "finite" }) => string) => [
       label,
       ...outcomes.map((o) => (o.kind === "finite" ? f(o) : modelText(o))),
     ];
@@ -505,22 +472,52 @@ async function chain(context: ProduceContext, subject: 0 | 1): Promise<Produced>
   return { status: "ok", items: [text(why)] };
 }
 
-/** The button of an item: "Another run", which `steps` offers. */
-export function act({ document, action, args }: ActionContext): Produced {
+/** What a page asks of an item that a run of the same text gave: the button "Another run", which
+ * `steps` offers; or, from the simulator's page, the panes of the output `action` for other
+ * arguments, which take the place of the shown ones. */
+export function act(context: ActionContext): Produced | Promise<Produced> {
+  const { document, action, args } = context;
+  const asked = paneArgs(args);
+  if (asked && Object.hasOwn(panes, action)) return panes[action](context, asked);
   if (action !== "seed") throw new Error(`unknown action ${action}`);
   const next = (args as { seed?: unknown } | undefined)?.seed;
   return steps(document, typeof next === "number" && Number.isSafeInteger(next) ? next : seed);
 }
 
+type Produce = (context: ProduceContext) => Produced | Promise<Produced>;
+
+/** The panes that each output gives the simulator's page, by the output's id. */
+const panes: Record<
+  string,
+  (context: PaneContext, args: PaneArgs) => Produced | Promise<Produced>
+> = {
+  determinized: programPanes,
+  histogram: histogramPanes,
+  statistics: statisticsPanes,
+  premises: checkPanes,
+  steps: stepsPanes,
+  exact: exactPanes,
+  "source-chain": (context, args) => chainPanes(context, args, "source"),
+  "determinized-chain": (context, args) => chainPanes(context, args, "determinized"),
+};
+
+/** The output `id`: its panes where the simulator's page asks for them, and `produce` elsewhere. */
+function withPanes(id: string, produce: Produce): Produce {
+  return (context) => {
+    const args = paneArgs(context.args);
+    return args ? panes[id](context, args) : produce(context);
+  };
+}
+
 /** Each output of playground/source.json, by id. */
-export const outputs: Record<string, (context: ProduceContext) => Produced | Promise<Produced>> = {
-  determinized,
+export const outputs: Record<string, Produce> = {
+  determinized: withPanes("determinized", determinized),
   modes,
-  histogram,
-  statistics,
-  premises,
-  steps: ({ document }) => steps(document),
-  exact,
-  "source-chain": (context) => chain(context, 0),
-  "determinized-chain": (context) => chain(context, 1),
+  histogram: withPanes("histogram", histogram),
+  statistics: withPanes("statistics", statistics),
+  premises: withPanes("premises", premises),
+  steps: withPanes("steps", ({ document }) => steps(document)),
+  exact: withPanes("exact", exact),
+  "source-chain": withPanes("source-chain", (context) => chain(context, 0)),
+  "determinized-chain": withPanes("determinized-chain", (context) => chain(context, 1)),
 };

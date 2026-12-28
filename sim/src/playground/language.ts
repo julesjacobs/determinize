@@ -112,12 +112,18 @@ function tolerantTokens(text: string, end = text.length): Token[] {
   return [];
 }
 
+/** Lean's rejection of the program, on at least one character: one at the end of the text goes to
+ * its last. An empty program waits to be written; it has nothing wrong to point at. */
 export function diagnostics(text: string): Diagnostic[] {
   const analysis = analysisOf(text);
-  if (analysis.ok) return [];
+  if (analysis.ok || text.trim() === "") return [];
   const at = lines(text);
+  const range = (from: number, to: number) => {
+    const start = Math.min(from, text.length - 1);
+    return at.range({ from: start, to: Math.max(start + 1, Math.min(to, text.length)) });
+  };
   return analysis.diagnostics.map((diagnostic) => ({
-    range: at.range({ from: diagnostic.from ?? 0, to: diagnostic.to ?? diagnostic.from ?? 0 }),
+    range: range(diagnostic.from ?? 0, diagnostic.to ?? 0),
     severity: 1,
     source: "determinize",
     ...(analysis.stage ? { code: analysis.stage } : {}),
@@ -158,15 +164,16 @@ export function hover(text: string, position: Position): string | null {
       if (span.kind === "distribution") {
         const name = /^[a-z_]+/.exec(source)?.[0] ?? "";
         const primitive = primitives[name];
+        const written = /^[a-z_]+\s*\[[EG]\]/.test(source);
         // The call that replaces the draw, as the determinized program prints it.
         const call = source
           .replace(/^gaussian\b/, "gauss")
           .replace(/^([a-z_]+)\s*(\[[EG]\])?/, "mean_$1");
         const mode =
           span.mode === "E"
-            ? `Mode E: determinization replaces this draw by its mean, \`${excerpt(call)}\`${primitive?.mean ? ` (${primitive.mean})` : ""}.`
-            : span.mode === "G"
-              ? "Mode G: the draw stays random, and both programs share it."
+            ? `Mode E${written ? ", as written" : ""}: determinization replaces this draw by its mean, \`${excerpt(call)}\`${primitive?.mean ? ` (${primitive.mean})` : ""}.${written ? "" : " The output depends on this draw affinely."}`
+            : span.mode === "G" || name === "flip"
+              ? `Mode G${written ? ", as written" : ""}: the draw stays random, and both programs share it.${written || name === "flip" ? "" : " The output depends on this draw non-affinely."}`
               : "";
         const draws = primitive ? `\n\nDraws ${primitive.draws}.` : "";
         return `${fence(`${excerpt(source)} : ${span.type}`)}\n\n${mode}${draws}`;

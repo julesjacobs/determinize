@@ -23,14 +23,30 @@
       "id": "server",
       "serves": ["lsp"],
       "variants": [
-        { "runtime": "js", "entry": "server.js", "files": ["server.js"], "policy": "wasm" }
+        {
+          "runtime": "js",
+          "entry": "server.js",
+          "files": ["server.js"],
+          "policy": "wasm"
+        }
       ]
     },
     {
       "id": "runner",
       "serves": ["outputs"],
       "variants": [
-        { "runtime": "js", "entry": "runner.js", "files": ["runner.js"], "policy": "wasm" }
+        {
+          "runtime": "js",
+          "entry": "runner.js",
+          "files": [
+            "runner.js",
+            {
+              "path": "viz.js",
+              "lazy": true
+            }
+          ],
+          "policy": "wasm"
+        }
       ]
     }
   ],
@@ -42,7 +58,26 @@
       "kinds": [
         "text/plain",
         "application/vnd.playground.code+json",
-        "application/vnd.playground.diagnostics+json"
+        "application/vnd.playground.diagnostics+json",
+        "application/vnd.determinize.program+json",
+        "application/vnd.determinize.rejection+json"
+      ],
+      "parts": [
+        {
+          "id": "program",
+          "title": "Program",
+          "kinds": [
+            "text/plain",
+            "application/vnd.playground.code+json",
+            "application/vnd.playground.diagnostics+json",
+            "application/vnd.determinize.program+json"
+          ]
+        },
+        {
+          "id": "rejection",
+          "title": "Rejection",
+          "kinds": ["application/vnd.determinize.rejection+json"]
+        }
       ]
     },
     {
@@ -64,7 +99,27 @@
         "text/plain",
         "image/svg+xml",
         "application/vnd.playground.table+json",
-        "application/vnd.playground.diagnostics+json"
+        "application/vnd.playground.diagnostics+json",
+        "application/vnd.determinize.distributions+json",
+        "application/vnd.determinize.bins+json"
+      ],
+      "parts": [
+        {
+          "id": "chart",
+          "title": "Chart",
+          "kinds": [
+            "text/plain",
+            "image/svg+xml",
+            "application/vnd.playground.table+json",
+            "application/vnd.playground.diagnostics+json",
+            "application/vnd.determinize.distributions+json"
+          ]
+        },
+        {
+          "id": "bins",
+          "title": "Bins",
+          "kinds": ["application/vnd.determinize.bins+json"]
+        }
       ]
     },
     {
@@ -75,7 +130,26 @@
       "kinds": [
         "text/plain",
         "application/vnd.playground.table+json",
-        "application/vnd.playground.diagnostics+json"
+        "application/vnd.playground.diagnostics+json",
+        "application/vnd.determinize.estimates+json",
+        "application/vnd.determinize.reduction+json"
+      ],
+      "parts": [
+        {
+          "id": "estimates",
+          "title": "Estimates",
+          "kinds": [
+            "text/plain",
+            "application/vnd.playground.table+json",
+            "application/vnd.playground.diagnostics+json",
+            "application/vnd.determinize.estimates+json"
+          ]
+        },
+        {
+          "id": "reduction",
+          "title": "Reduction",
+          "kinds": ["application/vnd.determinize.reduction+json"]
+        }
       ]
     },
     {
@@ -86,7 +160,8 @@
       "kinds": [
         "application/vnd.playground.verdicts+json",
         "text/plain",
-        "application/vnd.playground.diagnostics+json"
+        "application/vnd.playground.diagnostics+json",
+        "application/vnd.determinize.check+json"
       ]
     },
     {
@@ -97,7 +172,8 @@
       "kinds": [
         "text/plain",
         "application/vnd.playground.code+json",
-        "application/vnd.playground.diagnostics+json"
+        "application/vnd.playground.diagnostics+json",
+        "application/vnd.determinize.steps+json"
       ]
     },
     {
@@ -108,7 +184,8 @@
       "kinds": [
         "text/plain",
         "application/vnd.playground.table+json",
-        "application/vnd.playground.diagnostics+json"
+        "application/vnd.playground.diagnostics+json",
+        "application/vnd.determinize.exact+json"
       ]
     },
     {
@@ -119,7 +196,26 @@
       "kinds": [
         "text/plain",
         "application/vnd.playground.graph+json",
-        "application/vnd.playground.diagnostics+json"
+        "application/vnd.playground.diagnostics+json",
+        "application/vnd.determinize.chain+json",
+        "application/vnd.determinize.transitions+json"
+      ],
+      "parts": [
+        {
+          "id": "chain",
+          "title": "Chain",
+          "kinds": [
+            "text/plain",
+            "application/vnd.playground.graph+json",
+            "application/vnd.playground.diagnostics+json",
+            "application/vnd.determinize.chain+json"
+          ]
+        },
+        {
+          "id": "transitions",
+          "title": "Transitions",
+          "kinds": ["application/vnd.determinize.transitions+json"]
+        }
       ]
     },
     {
@@ -130,7 +226,26 @@
       "kinds": [
         "text/plain",
         "application/vnd.playground.graph+json",
-        "application/vnd.playground.diagnostics+json"
+        "application/vnd.playground.diagnostics+json",
+        "application/vnd.determinize.chain+json",
+        "application/vnd.determinize.transitions+json"
+      ],
+      "parts": [
+        {
+          "id": "chain",
+          "title": "Chain",
+          "kinds": [
+            "text/plain",
+            "application/vnd.playground.graph+json",
+            "application/vnd.playground.diagnostics+json",
+            "application/vnd.determinize.chain+json"
+          ]
+        },
+        {
+          "id": "transitions",
+          "title": "Transitions",
+          "kinds": ["application/vnd.determinize.transitions+json"]
+        }
       ]
     }
   ],

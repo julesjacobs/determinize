@@ -2,6 +2,11 @@
 <html lang="en">
   <head>
     <meta charset="utf-8">
+    <!-- build.ts adds the hash of the script below. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="script-src 'self'; style-src 'self'; connect-src 'self'; frame-src 'self'; img-src 'self' blob:"
+    >
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Determinize simulator</title>
     <link rel="stylesheet" href="./styles.css">
@@ -11,6 +16,8 @@
       const theme = localStorage.getItem("determinize:theme");
       if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme;
     } catch {}
+    // Browsers run no module scripts on a page opened from disk, which says so below.
+    if (location.protocol === "file:") document.documentElement.dataset.from = "disk";
     </script>
   </head>
   <body>
@@ -160,6 +167,14 @@
         <code>./run.sh &lt;file&gt;</code>.
       </p>
     </noscript>
+    <p class="from-disk">
+      <span class="alert">
+        <strong>The simulator needs a server.</strong>
+        Browsers don't run it on a page opened from disk. Run <code>python3 -m http.server</code> in
+        this page's folder and open
+        <code>http://localhost:8000/</code>.
+      </span>
+    </p>
     <main class="sim">
       <section id="intro" class="intro" aria-label="Introduction">
         <p>
@@ -173,7 +188,18 @@
       <section class="band programs" aria-label="Programs">
         <div class="pane pane-source">
           <h2 class="pane-title">Source</h2>
-          <div id="editor" class="editor pane-box"></div>
+          <paidia-playground
+            id="program"
+            class="pane-box"
+            language="determinize"
+            label="Source program"
+            editor="full"
+            chrome="none"
+            live="none"
+            load="eager"
+            wrap
+            ><pre><code class="language-determinize"></code></pre></paidia-playground
+          >
           <div class="pane-below">
             <div id="notices"></div>
             <p id="source-hint" class="source-hint" hidden>
@@ -183,46 +209,32 @@
               <code>[G]</code>
               or <code>[E]</code>, as in <code>gauss[E](x, 1)</code>, fixes a mode.
             </p>
-            <div id="source-alert" class="alert" role="status" hidden></div>
+            <paidia-output
+              for="program"
+              output="determinized.rejection"
+              chrome="none"
+              load="eager"
+            ></paidia-output>
           </div>
         </div>
         <div id="determinized-pane" class="pane pane-det">
           <h2 id="determinized-title" class="pane-title">Determinized</h2>
           <div class="pane-box">
-            <div id="determinized-editor" class="editor"></div>
-            <p id="determinized-empty" class="pane-empty" hidden>Loading the simulator…</p>
+            <p class="pane-empty" data-until="program">Loading the simulator…</p>
+            <paidia-output
+              for="program"
+              output="determinized.program"
+              chrome="none"
+              load="eager"
+            ></paidia-output>
           </div>
           <div class="pane-below">
-            <p id="verdict-status" class="vh" role="status"></p>
-            <div id="verdict" class="verdict" hidden>
-              <p id="verdict-lead" class="verdict-lead"></p>
-              <ul class="premises">
-                <li id="premise-type">
-                  <a
-                    href="https://julesjacobs.com/determinize/docs/Determinize/Spec/Syntax.html#Determinize.Spec.Paper.Typed"
-                    title="Typed, in the Lean development"
-                    >Type <code>float[E]</code></a
-                  >:
-                  <span class="finding"></span>
-                </li>
-                <li id="premise-safe">
-                  <a
-                    href="https://julesjacobs.com/determinize/docs/Determinize/Spec/Semantics.html#Determinize.Spec.Paper.DomainSafe"
-                    title="DomainSafe, in the Lean development"
-                    >Domain safety</a
-                  >:
-                  <span class="finding"></span>
-                </li>
-                <li id="premise-returns">
-                  <a
-                    href="https://julesjacobs.com/determinize/docs/Determinize/Spec/Expectation.html#Determinize.Spec.returnProbability"
-                    title="returnProbability, in the Lean development"
-                    >Positive return probability</a
-                  >:
-                  <span class="finding"></span>
-                </li>
-              </ul>
-            </div>
+            <paidia-output
+              for="program"
+              output="premises"
+              chrome="none"
+              load="eager"
+            ></paidia-output>
           </div>
         </div>
       </section>
@@ -234,12 +246,12 @@
         <div id="transport" class="transport">
           <fieldset class="step-controls">
             <legend class="vh">Step through the run</legend>
-            <button id="step-first" type="button">Start</button>
+            <button id="step-first" type="button" disabled>Start</button>
             <label class="scrub">
               <span class="vh">Step</span>
-              <input id="scrubber" type="range" min="0" max="0" value="0">
+              <input id="scrubber" type="range" min="0" max="0" value="0" disabled>
             </label>
-            <button id="step-last" type="button">End</button>
+            <button id="step-last" type="button" disabled>End</button>
             <output id="step-of" class="step-of" for="scrubber">No steps</output>
           </fieldset>
           <div class="run-controls">
@@ -257,23 +269,8 @@
             <button id="new-seed" type="button">New seed</button>
           </div>
         </div>
-        <section
-          id="step-table"
-          class="step-table"
-          aria-label="Steps of the run; the arrow keys move the current step"
-        ></section>
-        <div class="steps-status">
-          <p id="steps-status" role="status">Loading the simulator…</p>
-          <button id="show-first-run" type="button" hidden>Show run 0</button>
-        </div>
-        <p class="gtrace">
-          <a
-            href="https://julesjacobs.com/determinize/docs/Determinize/Spec/Traces/Semantics.html#Determinize.Spec.Traces.Trace"
-            title="Trace, in the Lean development: the G draws of a run in order"
-            >G trace</a
-          >
-          of this run: <code id="g-trace"></code>
-        </p>
+        <p class="band-empty" data-until="steps">Loading the simulator…</p>
+        <paidia-output for="program" output="steps" chrome="none" load="eager"></paidia-output>
       </section>
 
       <section id="distributions" class="band dist" aria-labelledby="dist-title">
@@ -312,145 +309,29 @@
           G draw
           <select id="plot-site"></select>
         </label>
-        <p id="dist-empty" class="band-empty">Loading the simulator…</p>
-        <div id="dist-grid" class="dist-grid" hidden>
-          <div id="hist-source" class="hist hist-source"></div>
-          <div id="hist-det" class="hist hist-det"></div>
-          <div id="chart-body" class="chart-body"></div>
-          <p id="chart-caption" class="chart-caption"></p>
-          <div class="dist-side">
-            <table id="stats" class="stats">
-              <thead>
-                <tr>
-                  <td></td>
-                  <th scope="col" class="t-source">Source</th>
-                  <th scope="col" id="stats-right" class="t-det">Determinized</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  <th scope="row">
-                    <a
-                      href="https://julesjacobs.com/determinize/docs/Determinize/Spec/Expectation.html#Determinize.Spec.returnedExpectation"
-                      title="returnedExpectation, in the Lean development"
-                      >Mean</a
-                    >
-                  </th>
-                  <td id="mean-source"></td>
-                  <td id="mean-det"></td>
-                </tr>
-                <tr>
-                  <th scope="row">95 % ±</th>
-                  <td id="ci-source"></td>
-                  <td id="ci-det"></td>
-                </tr>
-                <tr>
-                  <th scope="row">
-                    <a
-                      href="https://julesjacobs.com/determinize/docs/Determinize/Spec/Expectation.html#Determinize.Spec.returnedVariance"
-                      title="returnedVariance, in the Lean development (population variance)"
-                      >Variance</a
-                    >
-                  </th>
-                  <td id="variance-source"></td>
-                  <td id="variance-det"></td>
-                </tr>
-                <tr>
-                  <th scope="row">
-                    <a
-                      id="returned-link"
-                      href="https://julesjacobs.com/determinize/docs/Determinize/Spec/Expectation.html#Determinize.Spec.returnProbability"
-                      title="returnProbability, in the Lean development"
-                      >Returned</a
-                    >
-                    <span id="returned-plain" hidden>Returned</span>
-                  </th>
-                  <td id="returned-source"></td>
-                  <td id="returned-det"></td>
-                </tr>
-              </tbody>
-              <tbody id="exact" class="exact" hidden>
-                <tr class="exact-head">
-                  <th scope="rowgroup" colspan="3">
-                    <div class="exact-heading">
-                      <p>
-                        <strong>Exact values</strong>
-                        <span class="sub"
-                          >from the simulator's port of Lean's
-                          <a
-                            href="https://julesjacobs.com/determinize/docs/Determinize/Spec/FiniteModel/Model.html#Determinize.Spec.FiniteModel.Model"
-                            title="Model, in the Lean development"
-                            >finite models</a
-                          ></span
-                        >
-                      </p>
-                      <button
-                        id="chains-toggle"
-                        class="chains-toggle absent"
-                        type="button"
-                        aria-controls="chains"
-                        aria-expanded="false"
-                      >
-                        Show the Markov chains
-                      </button>
-                    </div>
-                  </th>
-                </tr>
-                <tr class="exact-model">
-                  <th scope="row">Model</th>
-                  <td id="model-source"></td>
-                  <td id="model-det"></td>
-                </tr>
-                <tr id="exact-mean" class="exact-value">
-                  <th scope="row">
-                    <a
-                      href="https://julesjacobs.com/determinize/docs/Determinize/Spec/FiniteModel/Statistics.html#Determinize.Spec.FiniteModel.OutputStatistics.conditionalMean"
-                      title="OutputStatistics.conditionalMean, in the Lean development"
-                      >Mean</a
-                    >
-                  </th>
-                </tr>
-                <tr id="exact-variance" class="exact-value">
-                  <th scope="row">
-                    <a
-                      href="https://julesjacobs.com/determinize/docs/Determinize/Spec/FiniteModel/Statistics.html#Determinize.Spec.FiniteModel.OutputStatistics.conditionalVariance"
-                      title="OutputStatistics.conditionalVariance, in the Lean development"
-                      >Variance</a
-                    >
-                  </th>
-                </tr>
-                <tr id="exact-returned" class="exact-value">
-                  <th scope="row">
-                    <a
-                      href="https://julesjacobs.com/determinize/docs/Determinize/Spec/FiniteModel/Statistics.html#Determinize.Spec.FiniteModel.OutputStatistics.returnMass"
-                      title="OutputStatistics.returnMass, in the Lean development: the probability of returning"
-                      >Returned</a
-                    >
-                  </th>
-                </tr>
-              </tbody>
-            </table>
-            <div id="first-failure" hidden></div>
-            <p id="factor" class="factor"></p>
-            <p id="sites" class="sites" hidden>
-              <a
-                href="https://julesjacobs.com/determinize/docs/Determinize/Frontend/Syntax.html#Determinize.Spec.Paper.Expr.sites"
-                title="Expr.sites, in the Lean development"
-                >Sample sites</a
-              >:
-              <span id="sites-text"></span>
-            </p>
-          </div>
-        </div>
-        <div id="list-out" class="list-out" hidden>
-          <p id="list-lead" class="list-lead"></p>
-          <div>
-            <h3 class="t-source">Source</h3>
-            <p id="list-source"></p>
-          </div>
-          <div>
-            <h3 id="list-right" class="t-det">Determinized</h3>
-            <p id="list-det"></p>
+        <p class="band-empty" data-until="distributions">Loading the simulator…</p>
+        <div id="dist-grid" class="dist-grid">
+          <paidia-output
+            class="dist-charts"
+            for="program"
+            output="histogram.chart"
+            chrome="none"
+            load="eager"
+          ></paidia-output>
+          <div id="dist-side" class="dist-side" hidden>
+            <paidia-output
+              for="program"
+              output="statistics.estimates"
+              chrome="none"
+              load="eager"
+            ></paidia-output>
+            <paidia-output for="program" output="exact" chrome="none" load="eager"></paidia-output>
+            <paidia-output
+              for="program"
+              output="statistics.reduction"
+              chrome="none"
+              load="eager"
+            ></paidia-output>
           </div>
         </div>
         <figure
@@ -480,7 +361,13 @@
                 <span id="chain-name-source" class="t-source">Source</span>
                 <span id="chain-count-source" class="sub"></span>
               </h4>
-              <div id="chain-source"></div>
+              <paidia-output
+                id="chain-source"
+                for="program"
+                output="source-chain.chain"
+                chrome="none"
+                load="eager"
+              ></paidia-output>
             </section>
             <section
               class="chain-column"
@@ -491,25 +378,269 @@
                 <span id="chain-name-det" class="t-det">Determinized</span>
                 <span id="chain-count-det" class="sub"></span>
               </h4>
-              <div id="chain-det"></div>
+              <paidia-output
+                id="chain-det"
+                for="program"
+                output="determinized-chain.chain"
+                chrome="none"
+                load="eager"
+              ></paidia-output>
             </section>
           </div>
           <ul id="chain-key" class="chain-key" aria-label="Key"></ul>
           <details class="as-table chain-tables">
             <summary>Show the chains as tables</summary>
             <div class="chain-columns">
-              <div id="chain-table-source" data-subject="source"></div>
-              <div id="chain-table-det" data-subject="determinized"></div>
+              <paidia-output
+                id="chain-table-source"
+                data-subject="source"
+                for="program"
+                output="source-chain.transitions"
+                chrome="none"
+                load="eager"
+              ></paidia-output>
+              <paidia-output
+                id="chain-table-det"
+                data-subject="determinized"
+                for="program"
+                output="determinized-chain.transitions"
+                chrome="none"
+                load="eager"
+              ></paidia-output>
             </div>
           </details>
         </figure>
         <details id="as-table" class="as-table" hidden>
           <summary>Show the histograms as a table</summary>
-          <div id="bins-table"></div>
+          <paidia-output
+            for="program"
+            output="histogram.bins"
+            chrome="none"
+            load="eager"
+          ></paidia-output>
         </details>
       </section>
     </main>
 
-    <script src="./app.js"></script>
+    <!-- The panes, as src/ui/panes.ts draws them in the outputs above. -->
+    <template data-pane="rejection">
+      <div id="source-alert" class="alert" role="status" hidden></div>
+    </template>
+    <template data-pane="program">
+      <section class="program-code" aria-label="Determinized program" hidden></section>
+      <p id="determinized-empty" class="pane-empty" hidden></p>
+    </template>
+    <template data-pane="check">
+      <p id="verdict-status" class="vh" role="status"></p>
+      <div id="verdict" class="verdict" hidden>
+        <p id="verdict-lead" class="verdict-lead"></p>
+        <ul class="premises">
+          <li id="premise-type">
+            <a
+              href="https://julesjacobs.com/determinize/docs/Determinize/Spec/Syntax.html#Determinize.Spec.Paper.Typed"
+              title="Typed, in the Lean development"
+              >Type <code>float[E]</code></a
+            >:
+            <span class="finding"></span>
+          </li>
+          <li id="premise-safe">
+            <a
+              href="https://julesjacobs.com/determinize/docs/Determinize/Spec/Semantics.html#Determinize.Spec.Paper.DomainSafe"
+              title="DomainSafe, in the Lean development"
+              >Domain safety</a
+            >:
+            <span class="finding"></span>
+          </li>
+          <li id="premise-returns">
+            <a
+              href="https://julesjacobs.com/determinize/docs/Determinize/Spec/Expectation.html#Determinize.Spec.returnProbability"
+              title="returnProbability, in the Lean development"
+              >Positive return probability</a
+            >:
+            <span class="finding"></span>
+          </li>
+        </ul>
+      </div>
+    </template>
+    <template data-pane="steps">
+      <section
+        id="step-table"
+        class="step-table"
+        aria-label="Steps of the run; the arrow keys move the current step"
+      ></section>
+      <div class="steps-status">
+        <p id="steps-status" role="status"></p>
+        <button id="show-first-run" type="button" hidden>Show run 0</button>
+      </div>
+      <p class="gtrace">
+        <a
+          href="https://julesjacobs.com/determinize/docs/Determinize/Spec/Traces/Semantics.html#Determinize.Spec.Traces.Trace"
+          title="Trace, in the Lean development: the G draws of a run in order"
+          >G trace</a
+        >
+        of this run: <code id="g-trace"></code>
+      </p>
+    </template>
+    <template data-pane="distributions">
+      <p id="dist-empty" class="band-empty" hidden></p>
+      <div id="charts" class="charts" hidden>
+        <div id="hist-source" class="hist hist-source"></div>
+        <div id="hist-det" class="hist hist-det"></div>
+        <div id="chart-body" class="chart-body"></div>
+        <p id="chart-caption" class="chart-caption"></p>
+      </div>
+      <div id="list-out" class="list-out" hidden>
+        <p id="list-lead" class="list-lead"></p>
+        <div>
+          <h3 class="t-source">Source</h3>
+          <p id="list-source"></p>
+        </div>
+        <div>
+          <h3 id="list-right" class="t-det">Determinized</h3>
+          <p id="list-det"></p>
+        </div>
+      </div>
+    </template>
+    <template data-pane="estimates">
+      <table id="stats" class="stats">
+        <thead>
+          <tr>
+            <td></td>
+            <th scope="col" class="t-source">Source</th>
+            <th scope="col" id="stats-right" class="t-det">Determinized</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th scope="row">
+              <a
+                href="https://julesjacobs.com/determinize/docs/Determinize/Spec/Expectation.html#Determinize.Spec.returnedExpectation"
+                title="returnedExpectation, in the Lean development"
+                >Mean</a
+              >
+            </th>
+            <td id="mean-source"></td>
+            <td id="mean-det"></td>
+          </tr>
+          <tr>
+            <th scope="row">95 % ±</th>
+            <td id="ci-source"></td>
+            <td id="ci-det"></td>
+          </tr>
+          <tr>
+            <th scope="row">
+              <a
+                href="https://julesjacobs.com/determinize/docs/Determinize/Spec/Expectation.html#Determinize.Spec.returnedVariance"
+                title="returnedVariance, in the Lean development (population variance)"
+                >Variance</a
+              >
+            </th>
+            <td id="variance-source"></td>
+            <td id="variance-det"></td>
+          </tr>
+          <tr>
+            <th scope="row">
+              <a
+                id="returned-link"
+                href="https://julesjacobs.com/determinize/docs/Determinize/Spec/Expectation.html#Determinize.Spec.returnProbability"
+                title="returnProbability, in the Lean development"
+                >Returned</a
+              >
+              <span id="returned-plain" hidden>Returned</span>
+            </th>
+            <td id="returned-source"></td>
+            <td id="returned-det"></td>
+          </tr>
+        </tbody>
+      </table>
+    </template>
+    <template data-pane="exact">
+      <table id="exact" class="stats exact" hidden>
+        <colgroup>
+          <col class="col-names">
+          <col>
+          <col>
+        </colgroup>
+        <tbody>
+          <tr class="exact-head">
+            <th scope="rowgroup" colspan="3">
+              <div class="exact-heading">
+                <p>
+                  <strong>Exact values</strong>
+                  <span class="sub"
+                    >from the simulator's port of Lean's
+                    <a
+                      href="https://julesjacobs.com/determinize/docs/Determinize/Spec/FiniteModel/Model.html#Determinize.Spec.FiniteModel.Model"
+                      title="Model, in the Lean development"
+                      >finite models</a
+                    ></span
+                  >
+                </p>
+                <button
+                  id="chains-toggle"
+                  class="chains-toggle absent"
+                  type="button"
+                  aria-controls="chains"
+                  aria-expanded="false"
+                >
+                  Show the Markov chains
+                </button>
+              </div>
+            </th>
+          </tr>
+          <tr class="exact-model">
+            <th scope="row">Model</th>
+            <td id="model-source"></td>
+            <td id="model-det"></td>
+          </tr>
+          <tr id="exact-mean" class="exact-value">
+            <th scope="row">
+              <a
+                href="https://julesjacobs.com/determinize/docs/Determinize/Spec/FiniteModel/Statistics.html#Determinize.Spec.FiniteModel.OutputStatistics.conditionalMean"
+                title="OutputStatistics.conditionalMean, in the Lean development"
+                >Mean</a
+              >
+            </th>
+          </tr>
+          <tr id="exact-variance" class="exact-value">
+            <th scope="row">
+              <a
+                href="https://julesjacobs.com/determinize/docs/Determinize/Spec/FiniteModel/Statistics.html#Determinize.Spec.FiniteModel.OutputStatistics.conditionalVariance"
+                title="OutputStatistics.conditionalVariance, in the Lean development"
+                >Variance</a
+              >
+            </th>
+          </tr>
+          <tr id="exact-returned" class="exact-value">
+            <th scope="row">
+              <a
+                href="https://julesjacobs.com/determinize/docs/Determinize/Spec/FiniteModel/Statistics.html#Determinize.Spec.FiniteModel.OutputStatistics.returnMass"
+                title="OutputStatistics.returnMass, in the Lean development: the probability of returning"
+                >Returned</a
+              >
+            </th>
+          </tr>
+        </tbody>
+      </table>
+    </template>
+    <template data-pane="reduction">
+      <div id="reduction" hidden>
+        <div id="first-failure" hidden></div>
+        <p id="factor" class="factor"></p>
+        <p id="sites" class="sites">
+          <a
+            href="https://julesjacobs.com/determinize/docs/Determinize/Frontend/Syntax.html#Determinize.Spec.Paper.Expr.sites"
+            title="Expr.sites, in the Lean development"
+            >Sample sites</a
+          >:
+          <span id="sites-text"></span>
+        </p>
+      </div>
+    </template>
+    <template data-pane="bins">
+      <div id="bins-table"></div>
+    </template>
+
+    <script type="module" src="./app.js"></script>
   </body>
 </html>

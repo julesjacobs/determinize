@@ -131,7 +131,11 @@ const states: { name: string; open: (page: Page) => Promise<void> }[] = [
       await pick(page, "Dungeon crawl");
       // Rows out of the region's view skip their rendering, which leaves axe without their
       // colours; here they all render.
-      await page.addStyleTag({ content: ".step { content-visibility: visible !important; }" });
+      await page.evaluate(() => {
+        const sheet = new CSSStyleSheet();
+        sheet.replaceSync(".step { content-visibility: visible !important; }");
+        document.adoptedStyleSheets.push(sheet);
+      });
     },
   },
   {
@@ -174,7 +178,7 @@ for (const { name, open } of states) {
 
 /** The controls that the keyboard must reach: everything focusable that a reader can see. */
 const focusable =
-  'a[href], button:not([disabled]), select:not([disabled]), input:not([disabled]), summary, [tabindex="0"], .cm-content';
+  'a[href], button:not([disabled]), select:not([disabled]), input:not([disabled]), summary, [tabindex="0"], paidia-playground';
 
 for (const width of [390, 1440]) {
   test(`Tab reaches every control with a visible focus that nothing covers, at ${width} px`, async ({
@@ -207,6 +211,10 @@ for (const width of [390, 1440]) {
     const reached = new Set<string>();
     await page.locator("body").focus();
     for (let i = 0; i < expected.length + 20; i++) {
+      // In the editor, Tab indents until Escape hands it back.
+      if (await page.locator("#program .cm-content:focus").count()) {
+        await page.keyboard.press("Escape");
+      }
       await page.keyboard.press("Tab");
       // The editor marks its focus in the next frame.
       await page.evaluate(
@@ -216,8 +224,10 @@ for (const width of [390, 1440]) {
         const element = document.activeElement;
         if (!element || element === document.body) return null;
         // Where the focus shows: the editor around its content, the label of a hidden radio.
+        let inner: Element | null | undefined = element;
+        while (inner?.shadowRoot?.activeElement) inner = inner.shadowRoot.activeElement;
         const indicator =
-          element.closest(".cm-editor") ??
+          inner?.closest(".cm-editor") ??
           (element.matches(".seg input") ? element.nextElementSibling : element);
         const style = indicator ? getComputedStyle(indicator) : null;
         const box = element.getBoundingClientRect();
@@ -309,7 +319,7 @@ test("Escape, then Tab, leaves the editor", async ({ page }) => {
   await page.keyboard.press("Escape");
   await page.keyboard.press("Tab");
   // The determinized program's pane may take the focus next; the source editor has let it go.
-  expect(await page.evaluate(() => document.activeElement?.closest("#editor") ?? null)).toBe(null);
+  expect(await page.evaluate(() => document.activeElement?.closest("#program") ?? null)).toBe(null);
 });
 
 for (const width of [390, 1440]) {

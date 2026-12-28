@@ -7,13 +7,12 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { analyze } from "../src/core/compiler/analyze.ts";
 import type { ExactState } from "../src/core/exact.ts";
-import { createExactServer } from "../src/core/exact.ts";
+import { exploreBoth } from "../src/core/exact.ts";
 import { examples } from "../src/core/examples.ts";
-import type { ExactResponse } from "../src/core/protocol.ts";
 import { runIndex, runnerOf } from "../src/core/sampler.ts";
 import { addRuns, noRuns, runsOf } from "../src/core/statistics.ts";
+import { premiseVerdict } from "../src/core/verdict.ts";
 import { finiteChip, reasonOf } from "../src/ui/gallery.ts";
-import { premiseVerdict } from "../src/ui/verdict.ts";
 
 /** The summary of `count` runs of `source` from seed 1. */
 function summary(source: string, count: number) {
@@ -97,22 +96,15 @@ test("the Gaussian bound fails domain safety, in about one run in six", () => {
   });
 });
 
-/** Whether each program of `source` has a finite model, as the exact server finds: a model, or
+/** Whether each program of `source` has a finite model, as the exploration finds: a model, or
  * one with more states than the solver takes. */
 function finiteModels(source: string) {
-  const posted: ExactResponse[] = [];
-  const tasks: (() => void)[] = [];
-  const server = createExactServer({
-    post: (response) => posted.push(response),
-    defer: (task) => tasks.push(task),
-    now: () => performance.now(),
-  });
-  server.handle({ type: "exact", generation: 1, source, additive: true });
-  for (let task = tasks.shift(); task; task = tasks.shift()) task();
-  const last = posted.at(-1);
-  assert.ok(last?.done);
+  const analysis = analyze(source);
+  if (!analysis.ok) return { source: false, determinized: false };
+  const both = exploreBoth(analysis.program);
+  while (!both.done) both.slice();
   const has = (state: ExactState) => state.kind === "finite" || state.kind === "too many";
-  return { source: has(last.source), determinized: has(last.determinized) };
+  return { source: has(both.states.source), determinized: has(both.states.determinized) };
 }
 
 for (const example of examples) {

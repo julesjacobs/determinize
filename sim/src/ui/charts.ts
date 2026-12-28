@@ -4,15 +4,7 @@
 // because thousands of SVG circles are slow. Colours are the tokens' roles: the source outlined in
 // --muted, the determinized program filled with --change, the G draw's axis in --given.
 
-/** A number on an axis or in a label, with a true minus sign. */
-export function minus(text: string | number) {
-  return String(text).replace(/^-/, "−");
-}
-
-/** A count with its thousands separated by a narrow space, as `10 000`. */
-export function thin(count: number) {
-  return count.toLocaleString("en-US").replaceAll(",", " ");
-}
+import { minus, thin } from "../core/format.ts";
 
 const f2 = (value: number) => value.toFixed(2);
 

@@ -1,18 +1,19 @@
 // Golden tests of what the simulator shows for every example of the gallery: the step table's
 // frames at seeds 1–3, and what Lean's CLI would report about a 200-run batch at seeds 1–200,
-// which the sampler runs as the worker does. A frame is recorded
+// which the sampler runs. A frame is recorded
 // in part as text and in full by the SHA-256 of a canonical serialization. When a change of the
 // simulator's semantics is intended, regenerate the snapshots with
 //
 //   node --import ./test/det-loader.ts --test --test-update-snapshots test/golden.test.ts
 import { createHash } from "node:crypto";
 import test from "node:test";
+import { analyze } from "../src/core/compiler/analyze.ts";
 import { prettyExpr } from "../src/core/compiler/pretty.ts";
 import { examples } from "../src/core/examples.ts";
 import type { CoupledTrace, Frame } from "../src/core/runtime/semantics.ts";
-import { createSampler } from "../src/core/sampler.ts";
+import { createSampling, runnerOf } from "../src/core/sampler.ts";
 import type { RunOutcome, Summary } from "../src/core/statistics.ts";
-import { addRuns, noRuns } from "../src/core/statistics.ts";
+import { noRuns } from "../src/core/statistics.ts";
 import { frameOk, hasDomainError, outcomesOf, runCoupling } from "../src/core/trace.ts";
 
 const traceSeeds = [1, 2, 3];
@@ -45,22 +46,13 @@ function checkLabels(frames: Frame[]) {
   return runs.map(({ label, count }) => (count === 1 ? label : `${label} ×${count}`)).join(", ");
 }
 
-/** The batch of 200 runs at seeds 1–200: the sampler's slices, run one after the other. */
+/** The batch of 200 runs at seeds 1–200. */
 function runBatch(source: string) {
-  const batch = { source: noRuns, determinized: noRuns };
-  const tasks: (() => void)[] = [];
-  const sampler = createSampler({
-    post(response) {
-      if (response.type !== "batch") return;
-      batch.source = addRuns(batch.source, response.source);
-      batch.determinized = addRuns(batch.determinized, response.determinized);
-    },
-    defer: (task) => tasks.push(task),
-    now: () => performance.now(),
-  });
-  sampler.handle({ type: "run", generation: 1, source, seed: 1, from: 0, count: 200 });
-  for (let task = tasks.shift(); task; task = tasks.shift()) task();
-  return batch;
+  const runner = runnerOf(analyze(source));
+  if (!runner) return { source: noRuns, determinized: noRuns };
+  const sampling = createSampling(runner, 1);
+  while (sampling.source.summary.runs < 200) sampling.slice(200);
+  return { source: sampling.source.summary, determinized: sampling.determinized.summary };
 }
 
 function describeOutcome(outcome: RunOutcome) {

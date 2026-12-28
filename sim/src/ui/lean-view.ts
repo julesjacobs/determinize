@@ -1,99 +1,63 @@
 // Why Lean rejects the source, as the simulator's port of its front end finds it, in an alert
-// under the source editor; and the sample sites of a program in words.
+// under the source: the stage, and at inference Lean's class of error, whose exact message the port
+// doesn't reproduce elsewhere; then the simulator's own message with its line.
 import type { ReadonlySignal } from "@preact/signals-core";
 import { effect } from "@preact/signals-core";
-import type { Analysis, Stage } from "../core/compiler/analyze.ts";
-import type { Program } from "../core/compiler/core.ts";
-import { sampleSites } from "../core/compiler/core.ts";
-import { normalizeDiagnostics } from "./editor.ts";
+import type { RejectionPane } from "../core/panes.ts";
+import type { Store } from "./store.ts";
 
-/** The sample sites of a program as `--sample-sites` counts them, in words. */
-export function describeSites(program: Program) {
-  const { discrete, continuous } = sampleSites(program);
-  const parts = [
-    ...(discrete > 0 ? [`${discrete} discrete`] : []),
-    ...(continuous > 0 || discrete === 0 ? [`${continuous} continuous`] : []),
-  ];
-  return parts.join(", ");
-}
-
-const stageNames: Record<Stage, string> = {
+const stageNames = {
   parse: "parsing",
   elaboration: "elaboration",
   inference: "inference",
 };
 
-/** The line of `offset` in `text`, from 1. */
-function lineOf(text: string, offset: number) {
-  return text.slice(0, offset).split("\n").length;
+function element(tag: string, ...children: (string | Node)[]) {
+  const made = document.createElement(tag);
+  made.append(...children);
+  return made;
 }
 
-function paragraph(...children: (string | Node)[]) {
-  const p = document.createElement("p");
-  p.append(...children);
-  return p;
-}
-
-function code(text: string) {
-  const element = document.createElement("code");
-  element.textContent = text;
-  return element;
-}
-
-/**
- * The alert for a program that Lean rejects: the stage, and at inference Lean's class of error,
- * whose exact message the simulator's port doesn't reproduce elsewhere; then the simulator's own
- * message with its line.
- */
-function renderAlert(alert: HTMLElement, result: Analysis & { ok: false }, source: string) {
-  const [diagnostic] = normalizeDiagnostics(result, source);
-  const at = diagnostic ? `Line ${lineOf(source, diagnostic.from)}: ` : "";
-  const message = `${at}${diagnostic?.message ?? "no message"}.`.replace(/\.\.$/, ".");
-  if (result.stage === null) {
-    const strong = document.createElement("strong");
-    strong.textContent = "The simulator failed on this program.";
-    alert.replaceChildren(
-      paragraph(
-        strong,
+function alertOf({ stage, line, message, counterexample }: NonNullable<RejectionPane>) {
+  const at = line === null ? "" : `Line ${line}: `;
+  const detail = element("p", `${at}${message}.`.replace(/\.\.$/, "."));
+  if (stage === null) {
+    return [
+      element(
+        "p",
+        element("strong", "The simulator failed on this program."),
         " ",
-        code("./run.sh --check program.det"),
+        element("code", "./run.sh --check program.det"),
         " shows whether Lean accepts it.",
       ),
-      paragraph(message),
-    );
-    return;
+      detail,
+    ];
   }
-  const strong = document.createElement("strong");
-  strong.textContent = "Lean rejects this program";
-  const kind =
-    result.stage === "inference"
-      ? code(
-          result.counterexample
-            ? "inconsistent E/G constraints"
-            : "incompatible or infinite type shapes",
-        )
-      : null;
-  alert.replaceChildren(
-    paragraph(
-      strong,
-      ` at ${stageNames[result.stage]}${kind ? ": " : "."}`,
-      ...(kind ? [kind, "."] : []),
+  const kind = counterexample
+    ? "inconsistent E/G constraints"
+    : "incompatible or infinite type shapes";
+  return [
+    element(
+      "p",
+      element("strong", "Lean rejects this program"),
+      ` at ${stageNames[stage]}`,
+      ...(stage === "inference" ? [": ", element("code", kind)] : []),
+      ".",
     ),
-    paragraph(message),
-  );
+    detail,
+  ];
 }
 
-/** Shows in `alert` why Lean rejects the source, while it does. */
-export function mountLeanView(
-  alert: HTMLElement,
-  analysis: ReadonlySignal<Analysis>,
-  source: ReadonlySignal<string>,
+/** Shows why Lean rejects the source, while it does. */
+export function rejectionPane(
+  host: HTMLElement,
+  data: ReadonlySignal<RejectionPane>,
+  _store: Store,
 ) {
+  const alert = host.querySelector(".alert") as HTMLElement;
   effect(() => {
-    const result = analysis.value;
-    const text = source.peek();
-    const empty = text.trim() === "";
-    alert.hidden = result.ok || empty;
-    if (!result.ok && !empty) renderAlert(alert, result, text);
+    const rejection = data.value;
+    alert.hidden = rejection === null;
+    alert.replaceChildren(...(rejection ? alertOf(rejection) : []));
   });
 }

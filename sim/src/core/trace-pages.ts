@@ -1,11 +1,10 @@
 // The step table's run in pages. The run of a deep recursion holds millions of nodes, which would
-// take the page's thread a second to receive in one message and to show, so the worker that
-// computes the run keeps it and sends an overview with one page of frames at a time. A page holds
-// at most `maxPageFrames` frames, and at most `maxPageSize` nodes and affine terms in their states.
-import type { TracePageRequest, TraceRequest, TraceResponse } from "./protocol.ts";
+// take the page's thread a second to receive in one message and to show, so the runner keeps the
+// run and sends an overview with one page of frames at a time. A page holds at most
+// `maxPageFrames` frames, and at most `maxPageSize` nodes and affine terms in their states.
 import type { CoupledTrace, Frame } from "./runtime/semantics.ts";
 import { stateSize } from "./runtime/semantics.ts";
-import { hasDomainError, runCoupling } from "./trace.ts";
+import { hasDomainError } from "./trace.ts";
 
 /** The most frames on a page of the step table. */
 export const maxPageFrames = 200;
@@ -102,38 +101,20 @@ export function withinPageSize(trace: CoupledTrace): CoupledTrace {
   };
 }
 
-/** Computes runs as requested and serves their pages; the worker runs it, and so does the page
- * where no worker can start. */
-export function createTraceServer() {
-  let current: { generation: number; trace: CoupledTrace; starts: number[] } | null = null;
+/** A run with its overview, which gives its pages. */
+export interface PagedRun {
+  overview: TraceOverview;
+  /** The page `index`, or the first where the run has no such page. */
+  page(index: number): TracePage;
+}
+
+/** `trace` in pages; it throws where its first state is too large to show. */
+export function pagedRun(trace: CoupledTrace): PagedRun {
+  const shown = withinPageSize(trace);
+  if (shown.frames.length === 0) throw new Error("its first state is too large to show");
+  const starts = pageStarts(shown.frames);
   return {
-    handle(request: TraceRequest | TracePageRequest): TraceResponse | null {
-      const { generation } = request;
-      if (request.type === "trace-page") {
-        if (!current || current.generation !== generation) return null;
-        const page = pageOf(current.trace, current.starts, request.page);
-        return page && { type: "trace-page", generation, page };
-      }
-      current = null;
-      let trace: CoupledTrace;
-      try {
-        trace = withinPageSize(runCoupling(request.source, request.seed));
-      } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        return { type: "trace-failed", generation, message };
-      }
-      if (trace.frames.length === 0) {
-        return {
-          type: "trace-failed",
-          generation,
-          message: "its first state is too large to show",
-        };
-      }
-      const starts = pageStarts(trace.frames);
-      current = { generation, trace, starts };
-      const page = pageOf(trace, starts, 0);
-      if (!page) return null;
-      return { type: "trace", generation, overview: overviewOf(trace, starts), page };
-    },
+    overview: overviewOf(shown, starts),
+    page: (index) => pageOf(shown, starts, index) ?? (pageOf(shown, starts, 0) as TracePage),
   };
 }
