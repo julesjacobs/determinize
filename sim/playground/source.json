@@ -1,5 +1,5 @@
 {
-  "manifest": 1,
+  "$schema": "https://paidia-dev.github.io/schemas/source.v1.json",
   "id": "determinize",
   "name": "Determinize",
   "version": "0.1.0",
@@ -21,14 +21,16 @@
   "workers": [
     {
       "id": "server",
-      "serves": ["lsp", "outputs"],
+      "serves": ["lsp"],
       "variants": [
-        {
-          "runtime": "js",
-          "entry": "server.js",
-          "files": ["server.js"],
-          "policy": "wasm"
-        }
+        { "runtime": "js", "entry": "server.js", "files": ["server.js"], "policy": "wasm" }
+      ]
+    },
+    {
+      "id": "runner",
+      "serves": ["outputs"],
+      "variants": [
+        { "runtime": "js", "entry": "runner.js", "files": ["runner.js"], "policy": "wasm" }
       ]
     }
   ],

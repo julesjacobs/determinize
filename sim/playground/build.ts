@@ -1,8 +1,9 @@
-// Builds the playground's language package into <out> (default playground/dist): the worker
-// bundled into one classic script, server.js, as the playground's sandbox frame starts it; the
+// Builds the source of the playground's language package into <out> (default playground/build): its
+// workers, each bundled into one classic script, as the playground's sandbox frame starts it; the
 // grammar; source.json; and the examples that source.json names, each from playground/ or else
-// from the repository, with its expected output from playground/. `lib.mkLanguage` of
-// github.com/flgrubm/playgrounds adds the manifest's hashes and sizes (flake-modules/playground.nix).
+// from the repository, with its expected output from playground/. `paidia package`, or
+// `lib.mkLanguage` of github.com/paidia-dev/paidia (flake-modules/playground.nix), makes the
+// package of it.
 
 import { existsSync } from "node:fs";
 import { copyFile, mkdir, rm } from "node:fs/promises";
@@ -12,18 +13,18 @@ import manifest from "./source.json" with { type: "json" };
 
 const here = import.meta.dirname;
 const repository = join(here, "..", "..");
-const out = process.argv[2] ?? join(here, "dist");
+const out = process.argv[2] ?? join(here, "build");
 
 await rm(out, { recursive: true, force: true });
 await mkdir(out, { recursive: true });
 await build({
-  entryPoints: [join(here, "..", "src", "playground", "server.ts")],
-  outfile: join(out, "server.js"),
+  entryPoints: manifest.workers.map(({ id }) => join(here, "..", "src", "playground", `${id}.ts`)),
+  outdir: out,
   bundle: true,
   format: "iife",
   minify: true,
   target: "es2022",
-  // node_modules holds links into the Nix store; see build.ts.
+  // node_modules holds links into the Nix store; see ../build.ts.
   preserveSymlinks: true,
   logLevel: "warning",
 });

@@ -2,12 +2,12 @@
 // diagnostics, hover (types and modes), completion, signature help for the primitives, and the
 // binders of names (definition, references, highlights and rename). Offsets are UTF-16 code
 // units, as LSP's positions count them.
+import type { Diagnostic, Position, Range } from "@paidia/protocol";
 import type { Analysis } from "../core/compiler/analyze.ts";
 import { analyze } from "../core/compiler/analyze.ts";
 import type { Expr, Span } from "../core/compiler/ast.ts";
 import type { Token } from "../core/compiler/lexer.ts";
 import { lex } from "../core/compiler/lexer.ts";
-import type { Position, Range } from "./rpc.ts";
 
 /** Offsets of a text as LSP positions, and back. */
 export function lines(text: string) {
@@ -112,7 +112,7 @@ function tolerantTokens(text: string, end = text.length): Token[] {
   return [];
 }
 
-export function diagnostics(text: string) {
+export function diagnostics(text: string): Diagnostic[] {
   const analysis = analysisOf(text);
   if (analysis.ok) return [];
   const at = lines(text);
@@ -241,7 +241,7 @@ export function signatureHelp(text: string, position: Position) {
   const label = signature(call.name) as string;
   let start = call.name.length + 1;
   const parameters = params.map((param) => {
-    const range = [start, start + param.length];
+    const range: [number, number] = [start, start + param.length];
     start += param.length + 2;
     return { label: range };
   });

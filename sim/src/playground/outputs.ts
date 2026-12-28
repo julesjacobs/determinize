@@ -4,6 +4,8 @@
 // (`premises`), the steps of one run (`steps`), the finite models' exact values (`exact`) and each
 // program's chain (`source-chain`, `determinized-chain`). Long work runs in slices with a pause
 // between them, so that a cancel ends it.
+import type { Item } from "@paidia/protocol";
+import type { ActionContext, ProduceContext, Produced, TextDocument } from "@paidia/worker";
 import type { Analysis } from "../core/compiler/analyze.ts";
 import type { Expr } from "../core/compiler/ast.ts";
 import type { PrintedSpan } from "../core/compiler/pretty.ts";
@@ -26,7 +28,6 @@ import { stepFacts } from "../ui/steps.ts";
 import { premiseVerdict } from "../ui/verdict.ts";
 import { histogramSvg } from "./histogram.ts";
 import { analysisOf, lines } from "./language.ts";
-import type { Document, Item, ProduceContext, Produced } from "./rpc.ts";
 
 /** The runs of each program that the outputs of the runs make, at seed 1, as the simulator's first
  * batches. */
@@ -45,13 +46,10 @@ const kinds = {
 
 const subjects = ["Source", "Determinized"] as const;
 
-/** Ends work that the host cancelled; the loop answers the request as cancelled. */
-class Cancelled extends Error {}
-
 /** Lets the worker take messages, a cancel among them. */
 async function pause(signal: AbortSignal) {
   await new Promise((resolve) => setTimeout(resolve, 0));
-  if (signal.aborted) throw new Cancelled();
+  signal.throwIfAborted();
 }
 
 /** A line of text; as a line, it ends the block that the host and the conformance kit print. */
@@ -70,7 +68,7 @@ const containers = new Set(["Let", "Lam", "Rec", "If", "Case", "MatchList"]);
  * to, as the simulator's determinized pane links them. The keywords of containers map to nothing,
  * so that they don't mark the whole of their bodies.
  */
-function code(document: Document, printed: { text: string; spans: PrintedSpan[] }) {
+function code(document: TextDocument, printed: { text: string; spans: PrintedSpan[] }) {
   const at = lines(document.text);
   const out = lines(printed.text);
   // The spans come outermost first, so an inner node takes its text over from the outer ones.
@@ -100,7 +98,7 @@ function code(document: Document, printed: { text: string; spans: PrintedSpan[] 
 }
 
 /** Why there is nothing to show: Lean's diagnostics. */
-function rejected(document: Document, analysis: Analysis & { ok: false }): Produced {
+function rejected(document: TextDocument, analysis: Analysis & { ok: false }): Produced {
   const at = lines(document.text);
   const diagnostics = analysis.diagnostics.map((d) => ({
     range: at.range({ from: d.from ?? 0, to: d.to ?? d.from ?? 0 }),
@@ -332,7 +330,7 @@ function drawn(draw: Draw) {
 }
 
 /** The steps of one run at `at`. */
-export function steps(document: Document, at = seed): Produced {
+export function steps(document: TextDocument, at = seed): Produced {
   const analysis = analysisOf(document.text);
   if (!analysis.ok && !analysis.counterexample) return rejected(document, analysis);
   const trace = runCoupling(document.text, at);
@@ -461,7 +459,7 @@ export async function exact({ document, signal }: ProduceContext): Promise<Produ
   return { status: "ok", items };
 }
 
-function graphOf(document: Document, chain: ChainData & { kind: "chain" }) {
+function graphOf(document: TextDocument, chain: ChainData & { kind: "chain" }) {
   const at = lines(document.text);
   const line = (from: number) => at.position(from).line + 1;
   const nodes = chain.nodes.map((node, i) => {
@@ -505,6 +503,13 @@ async function chain(context: ProduceContext, subject: 0 | 1): Promise<Produced>
     ? `${data.nodes} nodes, ${data.edges} edges, too many to draw`
     : (reasonText(o, document.text) ?? "");
   return { status: "ok", items: [text(why)] };
+}
+
+/** The button of an item: "Another run", which `steps` offers. */
+export function act({ document, action, args }: ActionContext): Produced {
+  if (action !== "seed") throw new Error(`unknown action ${action}`);
+  const next = (args as { seed?: unknown } | undefined)?.seed;
+  return steps(document, typeof next === "number" && Number.isSafeInteger(next) ? next : seed);
 }
 
 /** Each output of playground/source.json, by id. */
