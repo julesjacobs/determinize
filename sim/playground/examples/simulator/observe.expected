@@ -2,4 +2,12 @@ let x = uniform[G](0, 1) in
 let y = mean_uniform(0, x) in
 let _ = observe(x < 0.8) in
 x + y
+	Source	Determinized
+Mean	0.605	0.6047
+95 % ±	0.0082	0.0076
+Variance	0.1392	0.1204
+Returned	8 013 of 10 000	8 013 of 10 000
 Variance-reduction factor 1.1562
+ok Typed at float[E]
+ok Domain-safe
+ok Returns with positive probability

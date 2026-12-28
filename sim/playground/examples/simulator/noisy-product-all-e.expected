@@ -4,4 +4,12 @@ let y = mean_gauss(x, 1) in
 x * y
 Counterexample: Lean rejects the modes; [E] draws replaced anyway.
 Counterexample: Lean rejects the modes; [E] draws replaced anyway.
+	Source	Determinized
+Mean	0.3316	0.25
+95 % ±	0.0128	0
+Variance	0.4243	0
+Returned	10 000 of 10 000	10 000 of 10 000
 Variance-reduction factor ∞
+FAIL Typed at float[E]: Lean rejects the written modes (inconsistent E/G constraints)
+ok Domain-safe
+ok Returns with positive probability

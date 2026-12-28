@@ -4,4 +4,12 @@ let y = uniform[G](0, 1) in
 if x < 0.5 then x + y else x + -y
 Counterexample: Lean rejects the modes; [E] draws replaced anyway.
 Counterexample: Lean rejects the modes; [E] draws replaced anyway.
+	Source	Determinized
+Mean	0.4977	-0.0019
+95 % ±	0.008	0.0056
+Variance	0.1665	0.0829
+Returned	10 000 of 10 000	10 000 of 10 000
 Variance-reduction factor 2.0093
+FAIL Typed at float[E]: Lean rejects the written modes (inconsistent E/G constraints)
+ok Domain-safe
+ok Returns with positive probability

@@ -12,4 +12,12 @@ let receive =
 in
   receive true
 1 run outside the axis
+	Source	Determinized
+Mean	5.8839	5.8912
+95 % ±	0.0775	0.0476
+Variance	15.6226	5.8902
+Returned	10 000 of 10 000	10 000 of 10 000
 Variance-reduction factor 2.6523
+ok Typed at float[E]
+ok Domain-safe
+ok Returns with positive probability
