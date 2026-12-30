@@ -144,7 +144,44 @@ test("playground: the declared parameters change the runs, and are their default
     assert.notDeepEqual(await run({ ...defaults, seed: 7 }), await run(), output.id);
   }
   const { items } = answered(await outputs.statistics(context(source, { seed: 1, runs: 1000 })));
-  assert.match(itemsToText(items), /1\s000 of 1\s000/);
+  const { rows } = items[0].data as { rows: unknown[][] };
+  assert.deepEqual(
+    rows.map((row) => row.slice(-2)),
+    [
+      [1000, 1000],
+      [1000, 1000],
+    ],
+  );
+});
+
+test("playground: the statistics are numbers, with an empty cell where there is none", async () => {
+  const rows = async (source: string) => {
+    const { items } = answered(await outputs.statistics(context(source, { seed: 1, runs: 100 })));
+    return (items[0].data as { rows: unknown[][] }).rows.map((row) => row.slice(1));
+  };
+  for (const row of await rows(examples[0].source))
+    for (const cell of row) assert.equal(typeof cell, "number");
+  // No run of it returns a number.
+  assert.deepEqual(await rows("true"), [
+    [null, null, null, 100, 100],
+    [null, null, null, 100, 100],
+  ]);
+});
+
+test("playground: the histogram has a title, and says in text what it shows", async () => {
+  const { items } = answered(await outputs.histogram(context(examples[0].source)));
+  const [picture] = items;
+  assert.match(picture.data as string, /^<svg [^>]*><title>[^<]+<\/title>/);
+  assert.match(picture.text ?? "", /^Source: mean \S+, variance \S+\nDeterminized: mean /);
+  // Every run is in a bin, or said to be outside the axis.
+  const bins = [...(picture.text ?? "").matchAll(/: ([\d\s]+) and ([\d\s]+)$/gm)];
+  const outside = Number(
+    /^([\d\s]+) runs? outside/.exec(itemsToText(items.slice(1)))?.[1].replace(/\s/g, "") ?? 0,
+  );
+  const total = bins
+    .flatMap(([, ...counts]) => counts)
+    .reduce((sum, count) => sum + Number(count.replace(/\s/g, "")), 0);
+  assert.equal(total + outside, 20000);
 });
 
 test("playground: a program that Lean rejects makes every change output answer an error", async () => {

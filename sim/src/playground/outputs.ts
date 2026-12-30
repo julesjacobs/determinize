@@ -153,21 +153,30 @@ export function determinized({ document }: ProduceContext): Produced {
   return rejected(document, analysis);
 }
 
-/** The table of the runs' statistics. */
+/** A statistic as a table's cell: rounded as `formatNumber` rounds, empty where there is none, and
+ * in words where it is infinite. */
+function cell(value: number) {
+  if (Number.isNaN(value)) return null;
+  return Number.isFinite(value) ? Number(formatNumber(value)) : formatNumber(value);
+}
+
+/** The runs' statistics, a row for each program, so that the numbers of a column compare. */
 function runsTable(summaries: [Summary, Summary]) {
-  const stats = summaries.map(statsOf);
-  const row = (label: string, f: (i: number) => string) => [label, f(0), f(1)];
+  const rows = summaries.map((summary, i) => {
+    const { mean, standardError, variance } = statsOf(summary);
+    return [
+      subjects[i],
+      cell(mean),
+      cell(1.96 * standardError),
+      cell(variance),
+      // Returned values that aren't numbers count too, as in `premises`.
+      summary.runs - summary.rejected - summary.failed,
+      summary.runs,
+    ];
+  });
   return {
     kind: kinds.table,
-    data: {
-      columns: ["", "Source", "Determinized"],
-      rows: [
-        row("Mean", (i) => formatNumber(stats[i].mean)),
-        row("95 % ±", (i) => formatNumber(1.96 * stats[i].standardError)),
-        row("Variance", (i) => formatNumber(stats[i].variance)),
-        row("Returned", (i) => `${thin(summaries[i].count)} of ${thin(summaries[i].runs)}`),
-      ],
-    },
+    data: { columns: ["", "Mean", "95 % ±", "Variance", "Returned", "Runs"], rows },
   };
 }
 
@@ -248,8 +257,8 @@ export async function histogram(context: ProduceContext): Promise<Produced> {
     })),
   );
   if (drawn) {
-    items.push({ kind: "image/svg+xml", data: drawn.svg });
-    const { outside } = drawn;
+    const { svg, text: words, outside } = drawn;
+    items.push({ kind: "image/svg+xml", data: svg, text: words });
     if (outside > 0)
       items.push(text(`${thin(outside)} run${outside === 1 ? "" : "s"} outside the axis`));
   }
@@ -394,7 +403,7 @@ async function exactOf(analysis: Analysis & { ok: true }, key: string, signal: A
 }
 
 const exactNumber = (q: { fraction: string; value: number } | null) =>
-  q ? (q.fraction.includes("/") ? `${q.fraction} ≈ ${formatNumber(q.value)}` : q.fraction) : "–";
+  q ? (q.fraction.includes("/") ? `${q.fraction} ≈ ${formatNumber(q.value)}` : q.fraction) : null;
 
 export async function exact({ document, signal }: ProduceContext): Promise<Produced> {
   const analysis = analysisOf(document.text);
@@ -402,7 +411,7 @@ export async function exact({ document, signal }: ProduceContext): Promise<Produ
   const outcomes = await exactOf(analysis, document.text, signal);
   const items: Item[] = [];
   if (outcomes.some((o) => o.kind === "finite")) {
-    const row = (label: string, f: (o: ExactState & { kind: "finite" }) => string) => [
+    const row = (label: string, f: (o: ExactState & { kind: "finite" }) => string | null) => [
       label,
       ...outcomes.map((o) => (o.kind === "finite" ? f(o) : modelText(o))),
     ];
