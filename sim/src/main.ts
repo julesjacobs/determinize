@@ -1,9 +1,10 @@
 // The simulator's page: a playground of the language package, whose editor holds the source and
 // whose outputs are the other panes, opened in the state of the page's link or else at the first
 // example. The page's state is ui/store.ts; ui/outputs.ts runs the outputs as it asks, and
-// ui/panes.ts draws what they give.
+// ui/panes.ts draws what they give. site.ts and disk.ts open it, each with its languages.
 import type { PlaygroundModel } from "@paidia/core";
-import type { PaidiaPlaygroundElement } from "@paidia/core/element";
+import type { ConfigureOptions, PaidiaPlaygroundElement } from "@paidia/core/element";
+import { configure } from "@paidia/core/element";
 import { batch, effect } from "@preact/signals-core";
 import { examples } from "./core/examples.ts";
 import type { Decoded } from "./core/share.ts";
@@ -26,10 +27,16 @@ import { bindUrl, sharedSource } from "./ui/url.ts";
 
 const $ = <E extends Element>(selector: string) => document.querySelector(selector) as E;
 
-/** The page's store, once the page has opened; browser tests reach it as `DeterminizeSim.ready`. */
+/** The page's link as it opened. */
 const opened = window.location.hash;
-export const ready = decodeShare(opened).then(start);
-Object.assign(globalThis, { DeterminizeSim: { ready } });
+
+/** Opens the page, whose playground finds its language where `languages` say. Browser tests reach
+ * the page's store, once it has opened, as `DeterminizeSim.ready`. */
+export function open(languages: ConfigureOptions) {
+  configure({ ...languages, editorExtensions });
+  const ready = decodeShare(opened).then(start);
+  Object.assign(globalThis, { DeterminizeSim: { ready } });
+}
 
 /** The page, from the state in its link or else the first example. */
 async function start(decoded: Decoded): Promise<Store> {
@@ -52,8 +59,7 @@ async function start(decoded: Decoded): Promise<Store> {
   const element = $<PaidiaPlaygroundElement & HTMLElement>("#program");
   ($("#program code") as HTMLElement).textContent = initial.source;
   styleEditor();
-  const { configure } = await import("@paidia/core/element/define");
-  configure({ base: new URL("./paidia/", document.baseURI).href, editorExtensions });
+  await import("@paidia/core/element/define");
   const pg = (await element.ready) as PlaygroundModel;
   element.addEventListener("playground-change", () => {
     batch(() => {

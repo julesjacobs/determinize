@@ -381,22 +381,6 @@
     padding: var(--space-4) 16px;
   }
 
-  /* Shown on a page opened from disk, in place of the panes. */
-  .from-disk {
-    display: none;
-    max-width: 90rem;
-    margin: 0 auto;
-    padding: var(--space-4) 16px;
-  }
-
-  :root[data-from="disk"] .from-disk {
-    display: block;
-  }
-
-  :root[data-from="disk"] .sim {
-    display: none;
-  }
-
   .intro {
     display: flex;
     flex-wrap: wrap;

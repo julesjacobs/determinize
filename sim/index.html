@@ -16,8 +16,6 @@
       const theme = localStorage.getItem("determinize:theme");
       if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme;
     } catch {}
-    // Browsers run no module scripts on a page opened from disk, which says so below.
-    if (location.protocol === "file:") document.documentElement.dataset.from = "disk";
     </script>
   </head>
   <body>
@@ -167,14 +165,6 @@
         <code>./run.sh &lt;file&gt;</code>.
       </p>
     </noscript>
-    <p class="from-disk">
-      <span class="alert">
-        <strong>The simulator needs a server.</strong>
-        Browsers don't run it on a page opened from disk. Run <code>python3 -m http.server</code> in
-        this page's folder and open
-        <code>http://localhost:8000/</code>.
-      </span>
-    </p>
     <main class="sim">
       <section id="intro" class="intro" aria-label="Introduction">
         <p>
