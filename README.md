@@ -99,9 +99,11 @@ double-blind review, from the tracked files that its `SHIPPED` list selects, the
 and the API documentation:
 
 ```sh
-(cd sim && npm run build:disk)
-artifact/build.py --out determinize-artifact.zip --docs lean/docbuild/.lake/build/doc
+nix run .#artifact -- --out determinize-artifact.zip --docs lean/docbuild/.lake/build/doc
 ```
+
+This runs the script with the simulator that the flake builds. Without Nix, run `npm run build:disk`
+in `sim/` and then `artifact/build.py` with the same arguments.
 
 The archive's `README.md` is `artifact/README.md`. Its `website/` opens from disk: the landing page,
 the simulator, the documentation, and every shipped file as a page with line numbers, which the
@@ -317,5 +319,5 @@ Without flake-parts, pass `inputs.determinize.packages.${system}.playground` to
 `npm run build:playground` in `sim/` builds the package's files into `sim/playground/build/`, and
 `sim/test/playground.test.ts` checks that each example's run prints its `.expected` text
 (`UPDATE_PLAYGROUND=1 npm test` writes them). `./check.sh playground` and the simulator's workflow
-build the package with Nix and run both checks. The anonymized archive leaves out
-`flake-modules/playground.nix` and its flake input.
+build the package with Nix and run both checks. The anonymized archive leaves out the flake's
+modules for the simulator, and their input `paidia`.

@@ -7,7 +7,8 @@ material, and checks it.
 
 The archive holds, under determinize-artifact/, the tracked files that SHIPPED selects,
 artifact/README.md as its README, and website/: the landing page, the built simulator under sim/
-(--sim, default sim/dist-disk, which `npm run build:disk` in sim/ writes), the API documentation
+(--sim, default sim/dist-disk, which `npm run build:disk` in sim/ writes; `nix run .#artifact --`
+runs this script with the one that the flake builds), the API documentation
 under docs/ (--docs, doc-gen4's output) and every shipped text file as a page with line anchors
 under source/. The website opens from disk, without a server and without building anything, but for
 the documentation's scripts, which need a server.
@@ -56,6 +57,7 @@ import tempfile
 import unicodedata
 import zipfile
 from functools import cache
+from itertools import chain
 from pathlib import Path
 from urllib.parse import unquote
 
@@ -112,9 +114,8 @@ SECTIONS = {
 # flake.lock lose them, as the archive's flake has no use for them and their URLs may name the
 # authors. The build fails when one is missing, as SECTIONS does.
 UNSHIPPED_INPUTS = {
-    # github.com/paidia-dev/paidia, which flake-modules/playground.nix builds the simulator's
-    # language package with.
-    "paidia": "flake-modules/playground.nix",
+    # github.com/paidia-dev/paidia, which builds the simulator's language package.
+    "paidia": ["flake-modules/playground.nix", "flake-modules/simulator.nix"],
 }
 
 # The published site and the repository, whose links the archive replaces.
@@ -528,7 +529,7 @@ def build(sim: Path, docs: Path, allow_stale: bool):
         if text != texts[path]:
             texts[path] = text
             tree.write(path, text)
-    for module in UNSHIPPED_INPUTS.values():
+    for module in chain.from_iterable(UNSHIPPED_INPUTS.values()):
         if module in texts:
             raise Failure(f"The archive ships {module}, whose input UNSHIPPED_INPUTS leaves out")
     for path in SECTIONS:
