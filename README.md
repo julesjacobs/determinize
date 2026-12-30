@@ -203,7 +203,19 @@ at most 200 steps.
 `npm run build` writes the page into `sim/dist/` for a server, with the language package beside
 it. Browsers load neither modules nor the package's files on a page opened from disk, so
 `npm run build:disk` writes one into `sim/dist-disk/` whose single script holds the package too
-(`paidia pack`); the anonymized archive ships that one.
+(`paidia pack`); the anonymized archive ships that one. Both have the same features.
+
+The published simulators are these builds from the flake (`flake-modules/simulator.nix`), with the
+language package that it gives to other sites too (see [Playground](#playground)):
+
+- `packages.<system>.simulator`: the page for a server, which `nix build .#simulator` links as
+  `result`;
+- `packages.<system>.simulator-disk`: the page to open from disk.
+
+Nix sees only the files that git tracks, so `git add` a new file first. The language package is
+built with the flake's paidia and shown with npm's, and the flake refuses to build a page with two
+different releases. To update both, run `nix flake update paidia` and, in `sim/`, `npm install
+@paidia/core@latest @paidia/protocol@latest @paidia/worker@latest`.
 
 The `.#sim` shell, which direnv loads in `sim/`, links `sim/node_modules` to packages that
 Nix builds from `sim/package-lock.json`; the combined shell does not. To add or update a

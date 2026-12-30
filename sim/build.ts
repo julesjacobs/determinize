@@ -6,6 +6,8 @@
 // With --disk, builds it into dist-disk/ for a page opened from disk, where browsers load neither
 // modules nor the files of a package: app.js is one classic script that holds the package too, and
 // paidia/ only the licences of what it holds.
+// With --language DIR, the page gets the built language package DIR, as flake-modules/simulator.nix
+// passes the flake's; without, one that this script builds from playground/.
 // index.html refers to app.js and styles.css with ?v= and the first 10 hex digits of the file's
 // SHA-256, so a browser never combines a cached copy with a newer one; every other name carries its
 // file's hash. The page's policy gets the hash of its inline script, as GitHub Pages sends no
@@ -30,6 +32,7 @@ import { build } from "esbuild";
 const { values: options } = parseArgs({
   options: {
     disk: { type: "boolean", default: false },
+    language: { type: "string" },
     minify: { type: "boolean", default: true },
   },
   allowNegative: true,
@@ -76,14 +79,19 @@ for (const licence of (await readdir(fonts)).filter((file) => file.endsWith(".tx
 
 const work = await mkdtemp(join(tmpdir(), "determinize-playground-"));
 try {
-  execFileSync(process.execPath, ["playground/build.ts", join(work, "source")], {
-    stdio: "inherit",
-  });
-  const language = join(work, "package");
-  await packageLanguage(join(work, "source"), language);
+  const language = options.language ?? (await buildLanguage());
   await (options.disk ? buildForDisk : buildForSite)(language);
 } finally {
   await rm(work, { recursive: true, force: true });
+}
+
+/** Builds the language package of playground/ and returns its directory. */
+async function buildLanguage() {
+  const source = join(work, "source");
+  execFileSync(process.execPath, ["playground/build.ts", source], { stdio: "inherit" });
+  const language = join(work, "package");
+  await packageLanguage(source, language);
+  return language;
 }
 
 /** The page's scripts as modules, beside a playgrounds directory of the package `language`. */

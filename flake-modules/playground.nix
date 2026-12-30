@@ -1,7 +1,7 @@
 # The simulator as a language package of github.com/paidia-dev/paidia (sim/playground/): an editor
 # with Lean's front end behind it (diagnostics, types and modes on hover, completion, signature
 # help, definitions, references, rename and the inferred modes as inlay hints) and one output per
-# concern, for any page. The simulator's own page shows this package too (sim/build.ts).
+# concern, for any page. The simulator's own page shows this package too (simulator.nix).
 #
 #   packages.playground              the package, built by paidia's lib.mkLanguage
 #   packages.playgrounds             a directory to serve at /paidia/ with only this package
@@ -68,6 +68,8 @@ in
     {
       packages.playground = mkLanguage pkgs {
         src = workers;
+        # Shiki, which compiles the grammar, from the simulator's packages instead of paidia's own.
+        nodeModules = config.devShells.sim.npmDeps;
         source = lib.importJSON (dir + "/source.json");
       };
 

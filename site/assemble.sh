@@ -57,6 +57,8 @@ sed -e "s/@short-commit@/${commit:0:7}/g" -e "s/@commit@/$commit/g" "$site/index
 
 mkdir "$out/sim"
 cp -R "$sim/." "$out/sim/"
+# A build in the Nix store is read-only.
+chmod -R u+w "$out/sim"
 
 if [[ -n "$docs" ]]; then
   mkdir "$out/docs"
