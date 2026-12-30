@@ -260,11 +260,12 @@ references and rename), and one output per concern, each also placeable on its o
 (`<paidia-output>`): `Determinized` (the determinized program, shown first), `Modes` (the inferred
 modes and the type), `Histogram` and `Statistics` (both programs' output distributions and their
 statistics, from 10 000 runs), `Premises` (the theorems' premises, as the simulator checks them in
-those runs), `Steps` (one run, step by step), `Exact` (each finite model's exact values) and `Source
-chain` and `Determinized chain` (each program's Markov chain). Run fills Determinized and the three
-outputs of the runs; the others follow edits. The outputs of the runs take their number and their
-seed as parameters, and Steps its seed: a page sets them with the element's `args`, a reader with
-the attribute `inputs`. The worker (`sim/src/playground/`) runs the simulator's core; the grammar
+those runs), `Steps` (one run, which the reader steps through, with the part of the source that each
+step reduces marked in the editor), `Exact` (each finite model's exact values) and `Source chain`
+and `Determinized chain` (each program's Markov chain). Run fills Determinized and the three outputs
+of the runs; the others follow edits. The outputs of the runs take their number and their seed as
+parameters, and Steps its seed: a page sets them with the element's `args`, a reader with the
+attribute `inputs`. The worker (`sim/src/playground/`) runs the simulator's core; the grammar
 (`determinize.tmLanguage.json`) colours the code before anything loads. The simulator's page passes
 the outputs arguments, for which they answer with the data of its panes instead (see [Simulator and
 paper](#simulator-and-paper)).

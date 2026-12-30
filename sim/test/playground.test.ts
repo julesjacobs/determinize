@@ -7,7 +7,8 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { itemsToText } from "@paidia/protocol";
+import type { Item } from "@paidia/protocol";
+import { itemsToText, MAX_TRACE_STEPS } from "@paidia/protocol";
 import type { ProduceContext, Produced } from "@paidia/worker";
 import manifest from "../playground/source.json" with { type: "json" };
 import { examples } from "../src/core/examples.ts";
@@ -182,6 +183,34 @@ test("playground: the histogram has a title, and says in text what it shows", as
     .flatMap(([, ...counts]) => counts)
     .reduce((sum, count) => sum + Number(count.replace(/\s/g, "")), 0);
   assert.equal(total + outside, 20000);
+});
+
+test("playground: the steps are a trace, which marks what each step reduces", async () => {
+  const source = "let x = uniform(0, 1) in\nlet y = gaussian(x, 1) in\nx * y";
+  const { items } = answered(await outputs.steps(context(source)));
+  const { steps, more } = items[0].data as {
+    steps: { title?: string; range?: { start: { line: number } }; items: Item[] }[];
+    more?: boolean;
+  };
+  assert.equal(more, undefined);
+  assert.match(steps[1].title ?? "", /^G draw x = /);
+  assert.equal(steps[1].range?.start.line, 0);
+  assert.match(itemsToText(steps[1].items), /^Both programs draw from uniform\(0, 1\)\.$/m);
+  const drawn = steps.find(({ title }) => title?.startsWith("E draw y = "));
+  assert.equal(drawn?.range?.start.line, 1);
+  assert.match(itemsToText(drawn?.items ?? []), /mean_gauss\(/);
+  assert.match(
+    itemsToText(items.slice(1)),
+    /^Source returns .*; determinized returns .* at seed 1/,
+  );
+});
+
+test("playground: a run of more steps than a trace holds says so", async () => {
+  const source = "let f = rec go n => if n < 1 then 0 else go (n - 1) in f 2000";
+  const { items } = answered(await outputs.steps(context(source)));
+  const { steps, more } = items[0].data as { steps: unknown[]; more?: boolean };
+  assert.ok(steps.length > 100 && steps.length <= MAX_TRACE_STEPS, String(steps.length));
+  assert.equal(more, true);
 });
 
 test("playground: a program that Lean rejects makes every change output answer an error", async () => {

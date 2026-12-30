@@ -422,26 +422,31 @@ export function programPanes({ document }: PaneContext): Produced {
 
 // ---- One run's steps ----
 
+/** The run at `seed`, computed in slices. */
+export async function coupled(text: string, seed: number, signal: AbortSignal) {
+  const steps = couplingSteps(text, seed);
+  let deadline = performance.now() + sliceMs;
+  let step = steps.next();
+  while (!step.done) {
+    if (performance.now() >= deadline) {
+      await pause(signal);
+      deadline = performance.now() + sliceMs;
+    }
+    step = steps.next();
+  }
+  return step.value;
+}
+
 /** The last run that `steps` computed, which serves its pages. */
 let traced: { key: string; run: PagedRun | string } | null = null;
 
-/** The run at `seed` in pages, computed in slices; or why there is none. */
+/** The run at `seed` in pages, or why there is none. */
 async function tracedRun(text: string, seed: number, signal: AbortSignal) {
   const key = `${seed}:${text}`;
   if (traced?.key === key) return traced.run;
   let run: PagedRun | string;
   try {
-    const steps = couplingSteps(text, seed);
-    let deadline = performance.now() + sliceMs;
-    let step = steps.next();
-    while (!step.done) {
-      if (performance.now() >= deadline) {
-        await pause(signal);
-        deadline = performance.now() + sliceMs;
-      }
-      step = steps.next();
-    }
-    run = pagedRun(step.value);
+    run = pagedRun(await coupled(text, seed, signal));
   } catch (error) {
     signal.throwIfAborted();
     run = error instanceof Error ? error.message : String(error);

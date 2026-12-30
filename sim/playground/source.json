@@ -230,8 +230,8 @@
         }
       ],
       "kinds": [
+        "application/vnd.playground.trace+json",
         "text/plain",
-        "application/vnd.playground.code+json",
         "application/vnd.playground.diagnostics+json",
         "application/vnd.determinize.steps+json"
       ]
