@@ -51,6 +51,7 @@ in
             ../sim/src
             ../sim/playground
             ../sim/package.json
+            ../sim/tsconfig.json
             ../examples
           ];
         };
