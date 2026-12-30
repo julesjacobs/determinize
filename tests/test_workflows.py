@@ -266,19 +266,22 @@ GUARDED = {
              (["flake-modules/devshells/lean.nix"], nix_paths)],
     "sim": [(["sim/test/**", "sim/build.ts"], script_paths), (["sim/src/**"], import_paths),
             (["sim/*.css"], css_paths),
-            (["flake-modules/devshells/sim.nix", "flake-modules/playground.nix"], nix_paths)],
+            (["flake-modules/devshells/sim.nix", "flake-modules/playground.nix",
+              "flake-modules/simulator.nix"], nix_paths)],
     "tex": [(["tex/**/*.tex"], tex_paths), (["tex/*.py"], python_paths),
             (["flake-modules/devshells/tex.nix"], nix_paths)],
     # check.sh site builds the simulator and assembles the site with site/assemble.sh.
     "site": [(["site/**/*.mts", "sim/e2e/**", "sim/playwright.config.ts", "sim/build.ts"], script_paths),
              (["site/**/*.sh"], shell_paths), (["sim/src/**"], import_paths),
-             (["flake-modules/devshells/site.nix", "flake-modules/devshells/sim.nix"], nix_paths)],
+             (["flake-modules/devshells/site.nix", "flake-modules/devshells/sim.nix",
+               "flake-modules/playground.nix", "flake-modules/simulator.nix"], nix_paths)],
     # It builds the simulator, runs artifact/build.py and opens the archive with Playwright.
     "artifact": [(["artifact/*.py"], python_paths), (["sim/build.ts"], script_paths),
                  (["sim/e2e/artifact.spec.ts", "sim/playwright.config.ts"], script_paths),
                  (["sim/src/**"], import_paths), (["sim/*.css"], css_paths),
                  (["flake-modules/devshells/lean.nix", "flake-modules/devshells/sim.nix",
-                   "flake-modules/devshells/site.nix"], nix_paths)],
+                   "flake-modules/devshells/site.nix", "flake-modules/artifact.nix",
+                   "flake-modules/playground.nix", "flake-modules/simulator.nix"], nix_paths)],
 }
 
 
@@ -324,7 +327,9 @@ PULL_REQUEST_STARTS = {
     "sim/package-lock.json": {"sim", "site", "artifact"},
     "sim/e2e/site.spec.ts": {"sim", "site", "artifact"},
     "flake-modules/devshells/sim.nix": {"sim", "site", "artifact"},
-    "flake-modules/playground.nix": {"sim"},
+    "flake-modules/artifact.nix": {"artifact"},
+    "flake-modules/playground.nix": {"sim", "site", "artifact"},
+    "flake-modules/simulator.nix": {"sim", "site", "artifact"},
     "sim/playground/source.json": {"sim", "site", "artifact"},
     "site/index.html": {"site", "artifact"},
     "site/tokens.css": {"sim", "site", "artifact"},

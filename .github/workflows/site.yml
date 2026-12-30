@@ -1,7 +1,7 @@
 # Checks the site with check.sh site: Biome and TypeScript for site/'s scripts and CSS, the landing
 # page's quotes of lean/Determinize/Theorems.lean and their links to what its modules outside Proof
-# declare, and, on the simulator built and the site assembled into _preview/ as pages.yml
-# publishes it (without the documentation and the paper), the Playwright tests in sim/e2e/
+# declare, and, on the simulator built by the flake and the site assembled into _preview/ as
+# pages.yml publishes it (without the documentation and the paper), the Playwright tests in sim/e2e/
 # (loading, JavaScript disabled, 390 px, other origins, axe, size), html-validate and lychee
 # offline. On main, pages.yml runs this workflow before publishing.
 #
@@ -26,6 +26,8 @@ on:
       - flake-modules/systems.nix
       - flake-modules/devshells/sim.nix
       - flake-modules/devshells/site.nix
+      - flake-modules/playground.nix
+      - flake-modules/simulator.nix
       - .github/workflows/site.yml
   workflow_call:
   workflow_dispatch:

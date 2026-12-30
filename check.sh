@@ -33,9 +33,9 @@ while [[ $# -gt 0 ]]; do
       grep -qE "^sim/|^(tests|examples)/|$toolchain" <<<"$changed" && areas+=(sim)
       grep -qE "^sim/(src|test)/|^sim/build\.|^sim/(package(-lock)?|tsconfig)\.json|^sim/index\.html|^examples/|$toolchain" <<<"$changed" && areas+=(bundle)
       # The playground package: the simulator's sources, its own files and its flake module.
-      grep -qE "^sim/(src|playground)/|^sim/package(-lock)?\.json|^examples/|^flake-modules/playground\.nix$|$toolchain" <<<"$changed" && areas+=(playground)
+      grep -qE "^sim/(src|playground)/|^sim/(package(-lock)?|tsconfig)\.json|^examples/|^flake-modules/playground\.nix$|$toolchain" <<<"$changed" && areas+=(playground)
       # site/status.py writes the README's status chips in pages.yml, and the tests of det test it.
-      grep -qE "^site/|^sim/|^examples/|^flake-modules/devshells/site\.nix$|$toolchain" <(grep -vxF site/status.py <<<"$changed") && areas+=(site)
+      grep -qE "^site/|^sim/|^examples/|^flake-modules/(devshells/site|playground|simulator)\.nix$|$toolchain" <(grep -vxF site/status.py <<<"$changed") && areas+=(site)
       # The landing page's quotes link names declared in the Lean modules outside Proof.
       grep -E '^lean/Determinize(\.lean|/.*\.lean)$' <<<"$changed" | grep -qvE '^lean/Determinize/Proof/' && areas+=(site)
       grep -qE '^tex/.*\.(tex|bib|cls|bst|sty|py)$' <<<"$changed" && areas+=(tex)
@@ -43,7 +43,7 @@ while [[ $# -gt 0 ]]; do
       grep -qxFf <(grep -oE 'lean/[^{}]+\.lean' tex/lean-links.tex) <<<"$changed" && areas+=(tex)
       grep -qE '^lean/.*\.lean$|^lean/(lakefile\.toml|lean-toolchain|lake-manifest\.json)$' <<<"$changed" && areas+=(lean)
       grep -qE '^tests/|^examples/|^tools/|^(test|run)\.sh$|^lean/test\.sh$|^site/status\.py$' <<<"$changed" && areas+=(det)
-      grep -qE '^artifact/|^sim/e2e/artifact\.spec\.ts$' <<<"$changed" && areas+=(artifact)
+      grep -qE '^artifact/|^sim/e2e/artifact\.spec\.ts$|^flake-modules/(artifact|playground|simulator)\.nix$' <<<"$changed" && areas+=(artifact)
       ;;
     sim|bundle|playground|site|tex|lean|det|artifact) areas+=("$1") ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
@@ -97,13 +97,15 @@ for area in "${areas[@]}"; do
       ;;
     site)
       # The site's scripts and CSS, its quotes of the theorems, then the site as pages.yml
-      # assembles it, without the documentation and the paper, in a browser and for its links.
+      # assembles it with the simulator that the flake builds, without the documentation and the
+      # paper, in a browser and for its links; this area needs Nix.
+      if ! command -v nix >/dev/null; then fail=1; report site "FAILED: needs Nix"; continue; fi
       out="$(cd site && in_shell site biome ci --colors=off . 2>&1 && in_shell site tsc -p tsconfig.json 2>&1 \
         && in_shell site node theorems.mts --check 2>&1)"
       if [[ $? -eq 0 ]]; then report site "biome ci, tsc and the theorem quotes OK"
       else fail=1; report site "biome ci, tsc or the theorem quotes FAILED" "$(tail_of <<<"$out")"; fi
-      out="$(cd sim && in_shell site npm run build 2>&1 && cd .. && rm -rf _preview \
-        && site/assemble.sh --out _preview/determinize 2>&1)"
+      out="$({ sim="$(nix build -L --no-link --print-out-paths .#simulator)" && rm -rf _preview \
+        && site/assemble.sh --out _preview/determinize --sim "$sim"; } 2>&1)"
       if [[ $? -ne 0 ]]; then fail=1; report site "assembling _preview FAILED" "$(tail_of <<<"$out")"
       else
         out="$(cd sim && in_shell site playwright test --reporter=line 2>&1)"
@@ -173,15 +175,16 @@ for area in "${areas[@]}"; do
       fi
       ;;
     artifact)
-      # The anonymized archive, as artifact.yml builds and checks it, from the simulator's build and
-      # the documentation that `lake build Determinize:docs` in lean/docbuild renders, which may be
-      # of other Lean sources.
+      # The anonymized archive, as artifact.yml builds and checks it, from the simulator that the
+      # flake builds and the documentation that `lake build Determinize:docs` in lean/docbuild
+      # renders, which may be of other Lean sources; this area needs Nix.
+      if ! command -v nix >/dev/null; then fail=1; report artifact "FAILED: needs Nix"; continue; fi
       docs=lean/docbuild/.lake/build/doc
       if [[ ! -f "$docs/Determinize.html" ]]; then
         report artifact "skipped: no documentation in $docs ('cd lean/docbuild && lake build Determinize:docs' renders it)"
       else
-        out="$(cd sim && in_shell site npm run build:disk 2>&1 && cd .. && rm -rf _artifact \
-          && python3 artifact/build.py --out _artifact/determinize-artifact.zip --docs "$docs" --allow-stale-docs 2>&1 \
+        out="$(rm -rf _artifact \
+          && nix run -L .#artifact -- --out _artifact/determinize-artifact.zip --docs "$docs" --allow-stale-docs 2>&1 \
           && python3 -m zipfile -e _artifact/determinize-artifact.zip _artifact/unpacked 2>&1)"
         if [[ $? -ne 0 ]]; then fail=1; report artifact "artifact/build.py FAILED" "$(tail_of <<<"$out")"
         else

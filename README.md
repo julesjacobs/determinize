@@ -56,12 +56,13 @@ and independent certificates. It accepts `--all` and `--statistical`.
 `check.sh --all` additionally checks theorem axioms, the simulator's formatting, lint,
 types, tests and build, the playground package (with Nix), the site in a browser, and the paper's Lean links and build. Select individual areas with
 `./check.sh lean tex`, or use `./check.sh --changed` for areas affected by uncommitted
-changes. The scripts use tools on `PATH` first; Nix is optional.
+changes. The scripts use tools on `PATH` first; only the areas `playground`, `site` and
+`artifact` need Nix.
 
 On GitHub, each workflow runs for the pull requests that change a file it reads.
 `.github/workflows/lean.yml` runs `lake build --wfail` and `./test.sh --all` in the `.#lean`
 shell, the comparisons with Storm included. `.github/workflows/sim.yml` runs `biome ci`, the type check and the simulator tests in
-the `.#sim` shell, builds the simulator into `sim/dist/` and attaches it to the run as the
+the `.#sim` shell, builds the simulator with the flake and attaches it to the run as the
 `simulator` artifact. `.github/workflows/tex.yml` checks the paper's Lean links
 (`tex/check-lean-links.py`), builds the paper in the `.#tex` shell, fails on unresolved
 references and citations, and attaches `main.pdf` as the `paper` artifact.
@@ -231,9 +232,9 @@ The project page is `site/`: a landing page that works without JavaScript, `404.
 `site/assemble.sh`, which puts it together with the built simulator under `sim/`, the API
 documentation under `docs/` and the paper as `determinize.pdf`, as GitHub Pages serves them.
 `site/tokens.css` holds the colours, type and spacing of the landing page and the simulator,
-whose build bundles it with the fonts of `site/fonts/` into `sim/dist/`.
+whose build bundles it with the fonts of `site/fonts/`.
 `./check.sh site` runs in the `.#site` shell, which adds nixpkgs' headless Chromium and lychee
-to the simulator's shell and has no `.envrc`. It builds the simulator, assembles the site into
+to the simulator's shell and has no `.envrc`. It takes the flake's simulator, assembles the site into
 `_preview/determinize`, and runs the Playwright tests in `sim/e2e/` (for the landing page axe,
 JavaScript disabled, 390 px, other origins and size; for the simulator every example, the
 sandboxed worker, long tasks, links and axe), html-validate and lychee. To look at that preview, run

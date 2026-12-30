@@ -10,9 +10,10 @@
 # checks the anonymization but its source links may point to the wrong lines. The checkout has the
 # full history, so that the archive is checked for every commit of the repository.
 #
-# The simulator is built in the flake's `site` dev shell, which also runs the browser tests of
-# sim/e2e/artifact.spec.ts on the unpacked archive from disk. artifact/build.py needs only git and
-# Python's standard library, and runs with the runner's.
+# `nix run .#artifact` builds the archive: artifact/build.py with the simulator that the flake builds
+# (flake-modules/artifact.nix). The flake's `site` dev shell runs the browser tests of
+# sim/e2e/artifact.spec.ts on the unpacked archive from disk. Unpacking and checking it needs only
+# git and Python's standard library, and runs with the runner's.
 name: Artifact
 
 on:
@@ -46,6 +47,9 @@ on:
       - flake-modules/devshells/lean.nix
       - flake-modules/devshells/sim.nix
       - flake-modules/devshells/site.nix
+      - flake-modules/artifact.nix
+      - flake-modules/playground.nix
+      - flake-modules/simulator.nix
       - .github/workflows/artifact.yml
   workflow_call:
   workflow_dispatch:
@@ -79,14 +83,10 @@ jobs:
             lean-html-${{ hashFiles('lean/Determinize.lean', 'lean/Determinize/**/*.lean', 'lean/lakefile.toml', 'lean/lake-manifest.json', 'lean/lean-toolchain', 'lean/docbuild/**', 'flake.lock', '.github/workflows/pages.yml') }}-
             ${{ github.event_name == 'pull_request' && 'lean-html-' || '' }}
           fail-on-cache-miss: true
-      - name: Build the simulator
-        shell: nix develop .#site --command bash -euo pipefail {0}
-        working-directory: sim
-        run: npm run build:disk
       - name: Build the archive
         env:
           STALE: ${{ github.event_name == 'pull_request' && '--allow-stale-docs' || '' }}
-        run: artifact/build.py --out _artifact/determinize-artifact.zip --docs _site/docs $STALE
+        run: nix run -L .#artifact -- --out _artifact/determinize-artifact.zip --docs _site/docs $STALE
       # Unpacked as a reviewer unpacks it, so that the checks see what the zip holds.
       - name: Check the unpacked archive
         run: |
