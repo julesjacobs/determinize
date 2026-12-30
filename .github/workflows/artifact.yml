@@ -82,7 +82,7 @@ jobs:
       - name: Build the simulator
         shell: nix develop .#site --command bash -euo pipefail {0}
         working-directory: sim
-        run: npm run build
+        run: npm run build:disk
       - name: Build the archive
         env:
           STALE: ${{ github.event_name == 'pull_request' && '--allow-stale-docs' || '' }}

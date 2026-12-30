@@ -7,9 +7,10 @@ material, and checks it.
 
 The archive holds, under determinize-artifact/, the tracked files that SHIPPED selects,
 artifact/README.md as its README, and website/: the landing page, the built simulator under sim/
-(--sim, default sim/dist, which `npm run build` in sim/ writes), the API documentation under docs/
-(--docs, doc-gen4's output) and every shipped text file as a page with line anchors under source/.
-The website opens from disk, without a server and without building anything.
+(--sim, default sim/dist-disk, which `npm run build:disk` in sim/ writes), the API documentation
+under docs/ (--docs, doc-gen4's output) and every shipped text file as a page with line anchors
+under source/. The website opens from disk, without a server and without building anything, but for
+the documentation's scripts, which need a server.
 
 On the way, links to the repository and to the published site become links into the archive: to
 the pages of source/ from the website, to the files themselves from the other files. The landing
@@ -26,7 +27,8 @@ pull requests reuse the documentation rendered on main, whose line numbers may b
 The checks, which the build runs on its tree before writing the zip and --check runs on an
 unpacked archive, find problems with
 - identity: a pattern of artifact/identifying.txt in a file's path or text (HTML also with its
-  character references decoded, JavaScript and JSON with their \\u escapes decoded), a commit of
+  character references decoded, JavaScript and JSON with their \\u escapes decoded, and the files
+  that a script holds in base64, as the simulator's does its language package), a commit of
   this repository (seven or more hex digits that start one), or an absolute path into a home or
   temporary directory, anywhere in the archive;
 - what the website loads: a script, stylesheet, frame or image from a host outside LOAD_HOSTS;
@@ -41,6 +43,8 @@ unpacked archive, find problems with
 from __future__ import annotations
 
 import argparse
+import base64
+import gzip
 import html
 import json
 import os
@@ -108,9 +112,9 @@ SECTIONS = {
 # flake.lock lose them, as the archive's flake has no use for them and their URLs may name the
 # authors. The build fails when one is missing, as SECTIONS does.
 UNSHIPPED_INPUTS = {
-    # github.com/flgrubm/playgrounds, which flake-modules/playground.nix builds the simulator's
-    # playground package with.
-    "playgrounds": "flake-modules/playground.nix",
+    # github.com/paidia-dev/paidia, which flake-modules/playground.nix builds the simulator's
+    # language package with.
+    "paidia": "flake-modules/playground.nix",
 }
 
 # The published site and the repository, whose links the archive replaces.
@@ -471,7 +475,7 @@ def build(sim: Path, docs: Path, allow_stale: bool):
 
     # The simulator, without its source maps.
     if not (sim / "index.html").is_file():
-        raise Failure(f"{sim}/index.html is missing; run 'npm run build' in sim/ or pass --sim.")
+        raise Failure(f"{sim}/index.html is missing; run 'npm run build:disk' in sim/ or pass --sim.")
     for file in sorted(path for path in sim.rglob("*") if path.is_file()):
         relative_path = file.relative_to(sim).as_posix()
         if relative_path.endswith(".map"):
@@ -620,6 +624,22 @@ def views(text, path):
         yield re.sub(r"\\u([0-9a-fA-F]{4})", lambda m: chr(int(m[1], 16)), text)
 
 
+BASE64 = re.compile(r"""(["'`])([A-Za-z0-9+/]{40,}={0,2})\1""")
+
+
+def packed(text, path):
+    """The content of the files that a script holds in base64, compressed or not."""
+    if not path.endswith((".js", ".mjs")):
+        return
+    for match in BASE64.finditer(text):
+        try:
+            data = base64.b64decode(match[2], validate=True)
+            yield gzip.decompress(data) if data.startswith(b"\x1f\x8b") else data
+        except (ValueError, OSError, EOFError):
+            # Another string of these letters.
+            continue
+
+
 def own_page(path):
     """The pages of the website that this repository writes, as opposed to doc-gen4's pages of
     Lean, Mathlib and the other dependencies."""
@@ -652,17 +672,13 @@ def check(tree: Tree, commits=None):
         start = max(0, match.start() - 40)
         return text[start:match.end() + 40].replace("\n", " ")
 
-    # Identity, in every file; what the website loads, and its links to directories.
-    for path in tree.paths():
-        for match in word.finditer(path):
-            problems.append(f"{path}: its path contains {match[0]!r}")
-        data = tree.read(path)
+    def identify(path, data):
         text = text_of(data, path)
         if text is None:
             # Binary files: their metadata and other ASCII strings.
             for match in word.finditer(data.decode("latin-1")):
                 problems.append(f"{path}: contains {match[0]!r}")
-            continue
+            return None
         for view in views(text, path):
             for match in word.finditer(view):
                 problems.append(f"{path}: names {match[0]!r}: …{where(view, match)}…")
@@ -671,6 +687,17 @@ def check(tree: Tree, commits=None):
                 problems.append(f"{path}: names the commit {match[0]}: …{where(text, match)}…")
         for match in local.finditer(text) if any(marker in text for marker in LOCAL_MARKERS) else ():
             problems.append(f"{path}: has an absolute local path: …{where(text, match)}…")
+        return text
+
+    # Identity, in every file; what the website loads, and its links to directories.
+    for path in tree.paths():
+        for match in word.finditer(path):
+            problems.append(f"{path}: its path contains {match[0]!r}")
+        text = identify(path, tree.read(path))
+        if text is None:
+            continue
+        for number, data in enumerate(packed(text, path), 1):
+            identify(f"packed file {number} of {path}", data)
         if path.startswith("website/") and path.endswith((".html", ".css", ".js")):
             for match in LOADED.finditer(text):
                 host = match[3] or match[6] or match[8]
@@ -763,7 +790,7 @@ def write_zip(tree: Tree, out: Path):
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--out", type=Path, help="the zip to write")
-    parser.add_argument("--sim", type=Path, default=ROOT / "sim/dist", help="the built simulator")
+    parser.add_argument("--sim", type=Path, default=ROOT / "sim/dist-disk", help="the built simulator")
     parser.add_argument("--docs", type=Path, help="doc-gen4's output")
     parser.add_argument("--allow-stale-docs", action="store_true",
                         help="build with documentation of other Lean sources")
