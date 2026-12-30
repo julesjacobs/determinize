@@ -85,7 +85,7 @@ for area in "${areas[@]}"; do
       else fail=1; report bundle "npm run build FAILED" "$(tail_of <<<"$out")"; fi
       ;;
     playground)
-      # The language package for github.com/flgrubm/playgrounds, built and checked by its
+      # The language package for github.com/paidia-dev/paidia, built and checked by its
       # conformance kit, and the flake module that adds it to a site (flake-modules/playground.nix);
       # this area needs Nix.
       if ! command -v nix >/dev/null; then fail=1; report playground "FAILED: needs Nix"; continue; fi
@@ -180,7 +180,7 @@ for area in "${areas[@]}"; do
       if [[ ! -f "$docs/Determinize.html" ]]; then
         report artifact "skipped: no documentation in $docs ('cd lean/docbuild && lake build Determinize:docs' renders it)"
       else
-        out="$(cd sim && in_shell site npm run build 2>&1 && cd .. && rm -rf _artifact \
+        out="$(cd sim && in_shell site npm run build:disk 2>&1 && cd .. && rm -rf _artifact \
           && python3 artifact/build.py --out _artifact/determinize-artifact.zip --docs "$docs" --allow-stale-docs 2>&1 \
           && python3 -m zipfile -e _artifact/determinize-artifact.zip _artifact/unpacked 2>&1)"
         if [[ $? -ne 0 ]]; then fail=1; report artifact "artifact/build.py FAILED" "$(tail_of <<<"$out")"

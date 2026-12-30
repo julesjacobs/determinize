@@ -1,6 +1,6 @@
 # Checks the simulator's formatting and lint with Biome and its types with TypeScript, runs its
 # tests, builds it into sim/dist/ and uploads that directory as the `simulator` artifact, and
-# checks its playground package with the playgrounds' conformance kit. On main,
+# checks its playground package with paidia's conformance kit. On main,
 # pages.yml runs this workflow and publishes the artifact.
 #
 # Every `run` step executes inside the flake's `sim` dev shell, so Node.js, npm and Biome are the
