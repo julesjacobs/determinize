@@ -95,6 +95,23 @@
       "title": "Histogram",
       "triggers": ["run"],
       "timeoutMs": 30000,
+      "params": [
+        {
+          "id": "seed",
+          "title": "Seed",
+          "type": "integer",
+          "default": 1,
+          "minimum": 0
+        },
+        {
+          "id": "runs",
+          "title": "Runs",
+          "type": "integer",
+          "default": 10000,
+          "minimum": 1,
+          "maximum": 100000
+        }
+      ],
       "kinds": [
         "text/plain",
         "image/svg+xml",
@@ -127,6 +144,23 @@
       "title": "Statistics",
       "triggers": ["run"],
       "timeoutMs": 30000,
+      "params": [
+        {
+          "id": "seed",
+          "title": "Seed",
+          "type": "integer",
+          "default": 1,
+          "minimum": 0
+        },
+        {
+          "id": "runs",
+          "title": "Runs",
+          "type": "integer",
+          "default": 10000,
+          "minimum": 1,
+          "maximum": 100000
+        }
+      ],
       "kinds": [
         "text/plain",
         "application/vnd.playground.table+json",
@@ -157,6 +191,23 @@
       "title": "Premises",
       "triggers": ["run"],
       "timeoutMs": 30000,
+      "params": [
+        {
+          "id": "seed",
+          "title": "Seed",
+          "type": "integer",
+          "default": 1,
+          "minimum": 0
+        },
+        {
+          "id": "runs",
+          "title": "Runs",
+          "type": "integer",
+          "default": 10000,
+          "minimum": 1,
+          "maximum": 100000
+        }
+      ],
       "kinds": [
         "application/vnd.playground.verdicts+json",
         "text/plain",
@@ -169,6 +220,15 @@
       "title": "Steps",
       "triggers": ["change"],
       "timeoutMs": 10000,
+      "params": [
+        {
+          "id": "seed",
+          "title": "Seed",
+          "type": "integer",
+          "default": 1,
+          "minimum": 0
+        }
+      ],
       "kinds": [
         "text/plain",
         "application/vnd.playground.code+json",

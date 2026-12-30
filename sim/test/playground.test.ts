@@ -24,9 +24,10 @@ const playground = join(import.meta.dirname, "..", "playground");
 const repository = join(import.meta.dirname, "..", "..");
 
 /** The part of a run's context that the outputs read. */
-function context(text: string) {
+function context(text: string, args?: Record<string, unknown>) {
   return {
     document: { uri: "playground:///1/main.det", version: 1, text },
+    args,
     trigger: "run",
     emit: () => {},
     signal: new AbortController().signal,
@@ -119,6 +120,31 @@ test("playground: inlay hints give the inferred modes the program doesn't write"
   ]);
   assert.deepEqual(labels("let x = uniform[G](0, 1) in\n(gaussian (x, 1))"), ["1:9 [E]"]);
   assert.deepEqual(labels("let x = uniform(0, 1) in"), []);
+});
+
+test("playground: an inlay hint says what the draw's name says on hover", () => {
+  const text = "let x = uniform(0, 1) in\nlet y = gaussian(x, 1) in\nx * y";
+  const tooltips = inlayHints(text).map(({ tooltip }) => tooltip?.value);
+  assert.deepEqual(tooltips, [
+    hover(text, { line: 0, character: 8 }),
+    hover(text, { line: 1, character: 8 }),
+  ]);
+  assert.match(tooltips[1] ?? "", /Mode E: /);
+});
+
+test("playground: the declared parameters change the runs, and are their defaults where none are given", async () => {
+  const source = examples[0].source;
+  for (const output of manifest.outputs) {
+    if (!("params" in output)) continue;
+    const run = async (args?: Record<string, unknown>) =>
+      answered(await outputs[output.id](context(source, args))).items;
+    const defaults = Object.fromEntries((output.params ?? []).map((p) => [p.id, p.default]));
+    assert.deepEqual(await run(defaults), await run(), output.id);
+    if (output.id === "premises") continue;
+    assert.notDeepEqual(await run({ ...defaults, seed: 7 }), await run(), output.id);
+  }
+  const { items } = answered(await outputs.statistics(context(source, { seed: 1, runs: 1000 })));
+  assert.match(itemsToText(items), /1\s000 of 1\s000/);
 });
 
 test("playground: a program that Lean rejects makes every change output answer an error", async () => {

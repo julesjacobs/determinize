@@ -380,7 +380,8 @@ function* nodes(expr: Expr): Generator<Expr> {
 
 /**
  * The modes that inference gives the draws whose modes the program doesn't write: one hint,
- * `[E]` or `[G]`, right after each such draw's name, where the annotated program writes it.
+ * `[E]` or `[G]`, right after each such draw's name, where the annotated program writes it. It
+ * says on hover what the name does.
  * None for a program that Lean's front end rejects, whose diagnostics say why.
  */
 export function inlayHints(text: string, range?: Range) {
@@ -404,9 +405,11 @@ export function inlayHints(text: string, range?: Range) {
     if (!mode || !name) continue;
     const offset = node.from + name.index + name[0].length;
     if (offset < from || offset > to) continue;
+    const value = hover(text, at.position(offset - 1));
     hints.push({
       position: at.position(offset),
       label: `[${mode}]`,
+      ...(value ? { tooltip: { kind: "markdown", value } } : {}),
       paddingLeft: false,
       paddingRight: false,
     });

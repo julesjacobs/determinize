@@ -1877,6 +1877,12 @@ test("inferred modes show as hints, and hovers give each site's reason", async (
   await expect(tooltip).toContainText("Mode E: determinization replaces this draw by its mean");
   await expect(tooltip).toContainText("The output depends on this draw affinely.");
   await expect(tooltip).toContainText("gaussian(x, 1) : float[E]");
+  // The hint beside a draw says the same of it.
+  await page.mouse.move(0, 0);
+  await expect(tooltip).toBeHidden();
+  await hints.first().hover();
+  await expect(tooltip).toContainText("Mode G: the draw stays random");
+  await expect(tooltip).toContainText("uniform(0, 1) : float[G]");
 });
 
 for (const colorScheme of ["light", "dark"] as const) {

@@ -39,10 +39,17 @@ import {
   stepsPanes,
 } from "./panes.ts";
 
-/** The runs of each program that the outputs of the runs make, at seed 1, as the simulator's first
- * batches. */
-export const runCount = 10000;
-const seed = 1;
+/** The parameters that playground/source.json declares, with their defaults there: the seed of run 0,
+ * and the runs of each program. */
+interface Params {
+  seed: number;
+  runs: number;
+}
+const params = ({ args }: Pick<ProduceContext, "args">): Params => ({
+  seed: 1,
+  runs: 10000,
+  ...(args as Partial<Params> | undefined),
+});
 /** The steps of one run that `steps` shows. */
 const shownSteps = 60;
 
@@ -173,17 +180,24 @@ function valueCounts(outcomes: RunOutcome[]) {
   return counts;
 }
 
-/** The runs of both programs, for the last few texts: the outputs of the runs share them. */
+/** The runs of both programs, for the last few texts and parameters: the outputs of the runs share
+ * them. */
 const runsCache = new Map<string, { outcomes: [RunOutcome[], RunOutcome[]] } | null>();
 
-async function sampled(analysis: Analysis, key: string, signal: AbortSignal) {
+async function sampled(
+  analysis: Analysis,
+  text: string,
+  { seed, runs }: Params,
+  signal: AbortSignal,
+) {
+  const key = `${seed}:${runs}:${text}`;
   if (runsCache.has(key)) return runsCache.get(key) ?? null;
   const runner = runnerOf(analysis);
   let result: { outcomes: [RunOutcome[], RunOutcome[]] } | null = null;
   if (runner) {
     const outcomes: [RunOutcome[], RunOutcome[]] = [[], []];
     let deadline = Date.now() + sliceMs;
-    for (let index = 0; index < runCount; index++) {
+    for (let index = 0; index < runs; index++) {
       const run = runIndex(runner, seed, index);
       outcomes[0].push(run.source);
       outcomes[1].push(run.determinized);
@@ -199,11 +213,12 @@ async function sampled(analysis: Analysis, key: string, signal: AbortSignal) {
   return result;
 }
 
-/** `runCount` runs of both programs, run i of both at seed 1 + i, so that they share their G
+/** The runs of both programs, run i of both at the seed plus i, so that they share their G
  * draws, with what `histogram`, `statistics` and `premises` show of them; or why there are none. */
-async function measured({ document, signal }: ProduceContext) {
+async function measured(context: ProduceContext) {
+  const { document, signal } = context;
   const analysis = analysisOf(document.text);
-  const result = await sampled(analysis, document.text, signal);
+  const result = await sampled(analysis, document.text, params(context), signal);
   if (!result) {
     return {
       ran: false,
@@ -272,7 +287,7 @@ export async function statistics(context: ProduceContext): Promise<Produced> {
 export async function premises(context: ProduceContext): Promise<Produced> {
   const m = await measured(context);
   if (!m.ran) return m.rejected;
-  const verdict = premiseVerdict(m.analysis, m.summaries[0], seed);
+  const verdict = premiseVerdict(m.analysis, m.summaries[0], params(context).seed);
   const checked = [
     ["Typed at float[E]", verdict.type],
     ["Domain-safe", verdict.safe],
@@ -334,7 +349,7 @@ function drawn(draw: Draw) {
 }
 
 /** The steps of one run at `at`. */
-export function steps(document: TextDocument, at = seed): Produced {
+export function steps(document: TextDocument, at: number): Produced {
   const analysis = analysisOf(document.text);
   if (!analysis.ok && !analysis.counterexample) return rejected(document, analysis);
   const trace = runCoupling(document.text, at);
@@ -481,7 +496,7 @@ export function act(context: ActionContext): Produced | Promise<Produced> {
   if (asked && Object.hasOwn(panes, action)) return panes[action](context, asked);
   if (action !== "seed") throw new Error(`unknown action ${action}`);
   const next = (args as { seed?: unknown } | undefined)?.seed;
-  return steps(document, typeof next === "number" && Number.isSafeInteger(next) ? next : seed);
+  return steps(document, typeof next === "number" && Number.isSafeInteger(next) ? next : 1);
 }
 
 type Produce = (context: ProduceContext) => Produced | Promise<Produced>;
@@ -516,7 +531,7 @@ export const outputs: Record<string, Produce> = {
   histogram: withPanes("histogram", histogram),
   statistics: withPanes("statistics", statistics),
   premises: withPanes("premises", premises),
-  steps: withPanes("steps", ({ document }) => steps(document)),
+  steps: withPanes("steps", (context) => steps(context.document, params(context).seed)),
   exact: withPanes("exact", exact),
   "source-chain": withPanes("source-chain", (context) => chain(context, 0)),
   "determinized-chain": withPanes("determinized-chain", (context) => chain(context, 1)),
