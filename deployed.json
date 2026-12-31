@@ -1,0 +1,10 @@
+{
+  "commit": "f3e40d4b2e3e79c8db811f3fa8d4ebe44ee66a43",
+  "inputs": {
+    "artifact": "edd6293ddd8d1b46aa9f562b5c9e0a10e6f346723ba2999acfe199698e850c3c",
+    "docs": "8ce3fd738f9603e0f02dcdd43ca201c2e86b277de1c4bd0a9a20dc7b778644e3",
+    "sim": "27feeb1520fe74e6d288e34b26954adbc59c7aabdf9e334c676047e37903c5df",
+    "site": "c1011a2e79f9018241e27ab9a113ed2f7d4383acc54077ce6065ab364220ae03",
+    "tex": "ae40466475ae399d0d8ef9d48f7ab4f6b66cb1c462fcbe5133d7b50235bf6d9c"
+  }
+}
