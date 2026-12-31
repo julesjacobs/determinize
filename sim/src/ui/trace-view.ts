@@ -3,11 +3,12 @@
 // and the arrow keys move the current step. The rows scroll in a region of their own below the
 // bar, which stays in place while the region follows the current step. Rows show the source, the
 // G draw, the symbolic state of the paper's proof (σ above its program) and the determinized
-// program, with notes on each step's draws and means; a long run arrives from its worker a page at
-// a time.
+// program, with notes on each step's draws and means; the output gives a long run a page at a time.
+import type { ReadonlySignal } from "@preact/signals-core";
 import { computed, effect } from "@preact/signals-core";
 import type { Expr } from "../core/compiler/ast.ts";
 import { formatNumber } from "../core/format.ts";
+import type { Steps } from "../core/panes.ts";
 import type { Affine } from "../core/runtime/affine.ts";
 import { prettyAffine, symbolsOf } from "../core/runtime/affine.ts";
 import { distributionName } from "../core/runtime/distributions.ts";
@@ -24,46 +25,37 @@ import {
 import type { TraceOverview, TracePage } from "../core/trace-pages.ts";
 import { pageIndexOf } from "../core/trace-pages.ts";
 import { escapeHtml } from "./html.ts";
+import { indentClass } from "./indents.ts";
 import type { Reduced, StepFacts } from "./steps.ts";
 import { stepFacts } from "./steps.ts";
 import type { Store } from "./store.ts";
 import type { Path } from "./trace-expr.ts";
 import { correspondingStep, renderHighlightedText, renderTraceExpr } from "./trace-expr.ts";
 
-export interface TraceViewElements {
-  band: HTMLElement;
-  /** The step controls above the rows. */
-  transport: HTMLElement;
-  first: HTMLButtonElement;
-  last: HTMLButtonElement;
-  scrubber: HTMLInputElement;
-  stepOf: HTMLOutputElement;
-  status: HTMLElement;
-  /** Goes back to run 0 from a run picked in the conditional-mean plot. */
-  showFirst: HTMLButtonElement;
-  table: HTMLElement;
-  /** The G trace of the run that the table shows. */
-  gTrace: HTMLElement;
+/** The band around the pane: its busy state, and the controls above the pane. */
+function bandElements() {
+  const $ = <E extends Element>(id: string) => document.querySelector(`#${id}`) as E;
+  return {
+    band: $<HTMLElement>("steps"),
+    transport: $<HTMLElement>("transport"),
+    first: $<HTMLButtonElement>("step-first"),
+    last: $<HTMLButtonElement>("step-last"),
+    scrubber: $<HTMLInputElement>("scrubber"),
+    stepOf: $<HTMLOutputElement>("step-of"),
+  };
 }
 
-export function mountTraceView(
-  elements: TraceViewElements,
-  store: Pick<
-    Store,
-    | "trace"
-    | "samples"
-    | "showPage"
-    | "currentStep"
-    | "hoveredStep"
-    | "hoveredSite"
-    | "linked"
-    | "shownRun"
-    | "shownTraces"
-    | "pickRun"
-    | "hoveredRange"
-    | "followLinked"
-  >,
-) {
+export function stepsPane(host: HTMLElement, data: ReadonlySignal<Steps>, store: Store) {
+  const $ = <E extends Element>(id: string) => host.querySelector(`#${id}`) as E;
+  const elements = {
+    ...bandElements(),
+    status: $<HTMLElement>("steps-status"),
+    /** Goes back to run 0 from a run picked in the conditional-mean plot. */
+    showFirst: $<HTMLButtonElement>("show-first-run"),
+    table: $<HTMLElement>("step-table"),
+    /** The G trace of the run that the table shows. */
+    gTrace: $<HTMLElement>("g-trace"),
+  };
   const run = computed(() => {
     const state = store.trace.value;
     return state.kind === "run" ? state : null;
@@ -86,7 +78,7 @@ export function mountTraceView(
   };
 
   effect(() => {
-    elements.gTrace.textContent = describeTraces(store.shownTraces.value);
+    elements.gTrace.textContent = describeTraces(data.value.traces);
   });
 
   // The table and the status: busy while the worker computes; the earlier table stays meanwhile.
@@ -113,7 +105,7 @@ export function mountTraceView(
           : `The simulator couldn't compute the steps: ${state.message}`;
       return;
     }
-    elements.status.textContent = describeRun(state.overview, store.shownRun.peek());
+    elements.status.textContent = describeRun(state.overview, data.value.run);
   });
   effect(() => {
     elements.showFirst.hidden = store.shownRun.value === 0;
@@ -126,7 +118,7 @@ export function mountTraceView(
     renderRows(elements.table, current.overview, current.page, facts.value);
     markCurrent();
     // A new page, of this run or a new one, brings the current row into view.
-    follow(true);
+    reveal(true);
     markMore();
   });
 
@@ -232,7 +224,7 @@ export function mountTraceView(
    * sticky headings, now and again once its page renders: at once while the scrubber is dragged,
    * smoothly for a single move unless the reader prefers reduced motion.
    */
-  function follow(instant: boolean) {
+  function reveal(instant: boolean) {
     const region = elements.table;
     const row = region.querySelector<HTMLElement>(`.step[data-step="${store.currentStep.peek()}"]`);
     if (!row) return;
@@ -249,16 +241,16 @@ export function mountTraceView(
     }
     const head = region.querySelector<HTMLElement>(".step-head");
     const covered = head?.offsetParent ? head.offsetHeight : 0;
-    const margin = 8;
+    // A row that nearly fills the region leaves less room around it.
+    const room = region.clientHeight - covered - row.offsetHeight;
+    const margin = room < 0 ? 8 : Math.min(8, room);
     const top = row.offsetTop;
     const bottom = top + row.offsetHeight;
     const viewTop = region.scrollTop + covered;
     const viewBottom = region.scrollTop + region.clientHeight;
     if (top >= viewTop && bottom <= viewBottom) return;
     const target =
-      top < viewTop || row.offsetHeight > region.clientHeight - covered
-        ? top - covered - margin
-        : bottom - region.clientHeight + margin;
+      top < viewTop || room < 0 ? top - covered - margin : bottom - region.clientHeight + margin;
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     region.scrollTo({
       top: Math.max(0, target),
@@ -273,7 +265,7 @@ export function mountTraceView(
     const last = current.overview.frameCount - 1;
     store.currentStep.value = Math.max(0, Math.min(last, step));
     store.followLinked.value += 1;
-    follow(instant);
+    reveal(instant);
   }
 
   // The rows' region scrolls, so it takes the focus: the keyboard then scrolls it and moves the
@@ -462,7 +454,7 @@ function state(html: string, whole = true) {
   const lines = (whole ? all : all.slice(0, shownLines)).map((line) => {
     const indent = /^ */.exec(line.replace(/^(<[^>]+>)+/, ""))?.[0].length ?? 0;
     const text = line.replace(/^((?:<[^>]+>)*) +/, "$1");
-    return `<span class="sl" style="--indent: ${indent}">${text || "&nbsp;"}</span>`;
+    return `<span class="sl ${indentClass(indent)}">${text || "&nbsp;"}</span>`;
   });
   const classes = ["state", ...(long ? ["long"] : []), ...(long && !whole ? ["cut"] : [])];
   return `<code class="${classes.join(" ")}">${lines.join("")}${long ? '<span class="more">…<span class="vh"> more lines not shown</span></span>' : ""}</code>`;

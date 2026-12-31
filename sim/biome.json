@@ -5,7 +5,8 @@
       "**",
       "!.direnv",
       "!dist",
-      "!playground/dist",
+      "!dist-disk",
+      "!playground/build",
       "!node_modules",
       "!test-results",
       "!playwright-report"

@@ -1,6 +1,6 @@
 // The runs' outputs as an SVG image: one histogram per program on one axis and one scale, a dashed
-// line at each mean, in the page's colours.
-import { formatNumber } from "../core/format.ts";
+// line at each mean, in the page's colours; and what it shows as text, for who doesn't see it.
+import { formatNumber, thin } from "../core/format.ts";
 
 export interface Series {
   label: string;
@@ -28,8 +28,17 @@ function quantile(sorted: Float64Array, q: number) {
   return sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))];
 }
 
+export interface Drawn {
+  svg: string;
+  /** What the drawing shows, in lines: each program's mean and variance, and the runs in each bin
+   * that has any. */
+  text: string;
+  /** The runs that the axis leaves out. */
+  outside: number;
+}
+
 /** The histograms of `series`, or null when no run returned a number. */
-export function histogramSvg(series: Series[]): { svg: string; outside: number } | null {
+export function histogramSvg(series: Series[]): Drawn | null {
   const finite = (values: Float64Array) => values.filter(Number.isFinite);
   const all = Float64Array.from(series.flatMap((s) => [...finite(s.values)])).sort();
   if (all.length === 0) return null;
@@ -97,11 +106,27 @@ export function histogramSvg(series: Series[]): { svg: string; outside: number }
   // default light theme's, for a viewer that has none.
   const style = [
     "text{font:12px var(--pg-font, system-ui, sans-serif)}",
+    ".ground{fill:var(--pg-bg, #ffffff)}",
     ".label{fill:var(--pg-fg, #1f2328);font-weight:600}.muted{fill:var(--pg-muted, #59636e)}",
     ".axis{stroke:var(--pg-border, #d1d9e0)}",
     ".bar-0{fill:var(--pg-muted, #59636e);fill-opacity:0.7}.bar-1{fill:var(--pg-accent, #0969da)}",
     ".mean{stroke:var(--pg-fg, #1f2328);stroke-dasharray:4 3}",
   ].join("");
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" role="img"><style>${style}</style>${parts.join("")}</svg>`;
-  return { svg, outside };
+  const title = `Histograms of what the runs return: ${series.map((s) => s.label).join(" and ")}`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" role="img"><title>${title}</title><style>${style}</style><rect class="ground" width="100%" height="100%"/>${parts.join("")}</svg>`;
+  const edge = (k: number) => formatNumber(Number((low + k * bin).toPrecision(12)));
+  const text = [
+    ...series.map(
+      (s) => `${s.label}: mean ${formatNumber(s.mean)}, variance ${formatNumber(s.variance)}`,
+    ),
+    `Runs from each value up to the next, ${series.map((s) => s.label).join(" and ")}:`,
+    ...Array.from({ length: bins }, (_, k) => counts.map((count) => count[k]))
+      .map((runs, k) => ({
+        runs,
+        line: `${edge(k)} to ${edge(k + 1)}: ${runs.map(thin).join(" and ")}`,
+      }))
+      .filter(({ runs }) => runs.some((count) => count > 0))
+      .map(({ line }) => line),
+  ].join("\n");
+  return { svg, text, outside };
 }

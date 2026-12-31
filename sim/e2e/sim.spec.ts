@@ -1,14 +1,14 @@
-// The simulator in the assembled preview, where it samples in a worker, and opened from disk,
-// where it samples on the page's own thread: every example runs, batches stream without long
+// The simulator in the assembled preview, whose programs run in the playground's sandboxed worker:
+// every example runs, batches stream without long
 // tasks and stop when the program changes, links restore the program, the seed and the example,
 // Tab leaves the editor, and axe finds no violation.
 import { readFileSync } from "node:fs";
-import { fileURLToPath, pathToFileURL } from "node:url";
 import { deflateRawSync, inflateRawSync } from "node:zlib";
 import { AxeBuilder } from "@axe-core/playwright";
-import type { Locator, Page, Worker } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "@playwright/test";
 import type { Store } from "../src/ui/store.ts";
+import { installWrite } from "./write.ts";
 
 declare global {
   interface Window {
@@ -25,10 +25,10 @@ declare global {
 }
 
 const simulator = "sim/";
-const fromDisk = pathToFileURL(fileURLToPath(new URL("../dist/index.html", import.meta.url))).href;
 
 const errors = new WeakMap<Page, string[]>();
-test.beforeEach(({ page }) => {
+test.beforeEach(async ({ page }) => {
+  await installWrite(page);
   const seen: string[] = [];
   errors.set(page, seen);
   page.on("pageerror", (error) => seen.push(error.message));
@@ -63,12 +63,18 @@ async function setRunCount(page: Page, count: number) {
   await expect(page.locator("#runs")).toHaveValue(String(count));
 }
 
-/** The number of runs of each program so far. */
+/** The number of runs of each program that the page shows; 0 while it shows another program's. */
 function runs(page: Page) {
-  return page.evaluate(
-    async () => (await window.DeterminizeSim.ready).samples.value.original.summary.runs,
-  );
+  return page.evaluate(async () => {
+    const { progress, runs } = await window.DeterminizeSim.ready;
+    return runs.histogram.value === "waiting" ? 0 : (progress.value?.runs ?? 0);
+  });
 }
+
+/** The source editor's lines that are highlighted. */
+const linkedSource = (page: Page) => page.locator("#program .cm-line:has(.pg-linked)");
+/** The determinized program's lines that are highlighted. */
+const linkedDeterminized = (page: Page) => page.locator(".program-code .code-line.linked");
 
 /** Sets the number of runs, and waits until sampling has brought the runs to it. */
 async function sampled(page: Page, count: number, timeout?: number) {
@@ -129,25 +135,20 @@ async function passed(page: Page, seed?: number) {
     .toMatchObject(seed === undefined ? { ok: true } : { seed, ok: true });
 }
 
-for (const [where, url, worker] of [
-  ["in the preview, with a worker", simulator, true],
-  ["from disk, on the page's thread", fromDisk, false],
-] as const) {
-  test(`runs an example ${where}`, async ({ page }) => {
-    const workers: string[] = [];
-    page.on("worker", (started) => workers.push(started.url()));
-    await page.goto(url);
-    await expect
-      .poll(() => stepRun(page), { timeout: traceTimeout })
-      .toEqual({ seed: 1, steps: 5, ok: true });
-    await expect(status(page)).toHaveText("");
-    await sampled(page, 200);
-    expect(await runs(page)).toBe(200);
-    expect(workers.map((started) => new URL(started).pathname.split("/").at(-1)).sort()).toEqual(
-      worker ? ["exact-worker.js", "trace-worker.js", "worker.js"] : [],
-    );
-  });
-}
+test("runs an example, in one worker of a sandboxed frame", async ({ page }) => {
+  const workers: string[] = [];
+  page.on("worker", (started) => workers.push(started.url()));
+  await page.goto(simulator);
+  await expect
+    .poll(() => stepRun(page), { timeout: traceTimeout })
+    .toEqual({ seed: 1, steps: 5, ok: true });
+  await expect(status(page)).toHaveText("");
+  await sampled(page, 200);
+  expect(await runs(page)).toBe(200);
+  // One runs the outputs, and one is the editor's language server; neither has the page's origin.
+  expect(workers.length).toBeLessThanOrEqual(2);
+  for (const url of workers) expect(url).toMatch(/^blob:null\//);
+});
 
 test("runs every example", async ({ page }) => {
   await page.goto(simulator);
@@ -201,14 +202,16 @@ test("sampling shows a first batch soon, goes on to the run count, and further f
   await page.goto(simulator);
   await pick(page, "Gaussian random walk");
   await settled(page, 30_000);
-  // A new seed starts again from its first run, with a first batch of 1000 runs.
+  // A new seed starts again from its first run, and shows its first runs before it has them all.
   const first = await page.evaluate(async () => {
     const store = await window.DeterminizeSim.ready;
     store.runAt(7);
-    const running = store.running.value;
-    return running && { end: running.end, target: running.target };
+    while (store.runs.histogram.value === "waiting")
+      await new Promise((done) => requestAnimationFrame(done));
+    return store.progress.value;
   });
-  expect(first).toEqual({ end: 1000, target: 10000 });
+  expect(first).toMatchObject({ target: 10000, state: "sampling" });
+  expect(first?.runs).toBeLessThan(10000);
   await expect.poll(() => runs(page), { timeout: 30_000 }).toBe(10000);
   await sampled(page, 30000, 50_000);
 });
@@ -275,21 +278,21 @@ test("an edit undone within the pause goes on sampling", async ({ page }) => {
   const after = await page.evaluate(async () => {
     const store = await window.DeterminizeSim.ready;
     const source = store.source.value;
-    const before = {
-      commits: store.commits.value,
-      runs: store.samples.value.original.summary.runs,
-    };
-    store.source.value = `${source} `;
-    store.source.value = source;
+    const commits = store.commits.value;
+    const before = store.progress.value?.runs ?? 0;
+    window.write(store, `${source} `);
+    window.write(store, source);
     store.commitSource();
+    while (store.runs.histogram.value === "waiting")
+      await new Promise((done) => requestAnimationFrame(done));
     return {
-      commitsRose: store.commits.value > before.commits,
-      sameSource: store.samples.value.source === source,
-      kept: store.samples.value.original.summary.runs >= before.runs,
-      running: store.running.value !== null || store.paused.value !== null,
+      commitsRose: store.commits.value > commits,
+      sameSource: store.checkedSource.value === source,
+      kept: (store.progress.value?.runs ?? 0) >= before,
+      sampling: store.sampling.value,
     };
   });
-  expect(after).toEqual({ commitsRose: true, sameSource: true, kept: true, running: true });
+  expect(after).toEqual({ commitsRose: true, sameSource: true, kept: true, sampling: true });
 });
 
 test("an edit during sampling drops the old program's runs and samples the new one", async ({
@@ -306,9 +309,7 @@ test("an edit during sampling drops the old program's runs and samples the new o
     .poll(() =>
       page.evaluate(async () => {
         const store = await window.DeterminizeSim.ready;
-        return (
-          store.samples.value.source === store.source.value && store.source.value.endsWith(" ")
-        );
+        return store.checkedSource.value === store.source.value && store.source.value.endsWith(" ");
       }),
     )
     .toBe(true);
@@ -415,9 +416,8 @@ test("the determinized program shows, and the statistics give the sample sites i
   page,
 }) => {
   await page.goto(simulator);
-  const determinized = page.getByRole("textbox", { name: "Determinized program" });
+  const determinized = page.getByRole("region", { name: "Determinized program" });
   await expect(determinized).toContainText("let y = mean_gauss(x, 1) in");
-  await expect(determinized).toHaveAttribute("aria-readonly", "true");
   await sampled(page, 10);
   await expect(page.locator("#sites-text")).toHaveText(
     "2 continuous in the source, → 1 continuous determinized",
@@ -456,10 +456,13 @@ test("the program panes line up in every state, with what they say below their b
         await window.DeterminizeSim.ready;
         await document.fonts.ready;
       });
+      await settled(page);
       const panes = await page.evaluate(() =>
         [...document.querySelectorAll(".pane")].map((pane) => {
           const shown = (element: Element) => element.getBoundingClientRect().height > 0;
-          const box = [...pane.querySelectorAll(".cm-editor, .pane-empty")].find(shown);
+          const box = [
+            ...pane.querySelectorAll("paidia-playground, .program-code, .pane-empty"),
+          ].find(shown);
           const title = (pane.querySelector(".pane-title") as Element).getBoundingClientRect();
           const rect = (box as Element).getBoundingClientRect();
           return {
@@ -511,7 +514,7 @@ test("a program rejected for its modes shows its counterexample in place of the 
       .evaluate((check) => check.getClientRects().length),
   ).toBe(1);
   await expect(page.locator("#determinized-pane")).toHaveClass(/\buncovered\b/);
-  await expect(page.getByRole("textbox", { name: "Determinized program" })).toContainText(
+  await expect(page.getByRole("region", { name: "Determinized program" })).toContainText(
     "let x = mean_uniform(0, 1) in",
   );
 });
@@ -546,12 +549,14 @@ test("after an edit, the statistics show the new program from its first slice of
     window.returnedTexts = [];
     new MutationObserver(() =>
       window.returnedTexts.push(
-        `${store.samples.value.original.summary.runs}: ${returned.textContent}`,
+        `${store.panes.estimates.value?.source.summary.runs}: ${returned.textContent}`,
       ),
     ).observe(returned, { subtree: true, childList: true, characterData: true });
     // About a millisecond a run, so that its first batch of 1 000 takes many slices.
-    store.source.value =
-      "let w = (rec f n => if n <= 0 then 0 else f (n - 1)) 3000 in\nuniform(0, 1) + w";
+    window.write(
+      store,
+      "let w = (rec f n => if n <= 0 then 0 else f (n - 1)) 3000 in\nuniform(0, 1) + w",
+    );
     store.commitSource();
   });
   await expect.poll(() => page.evaluate(() => window.returnedTexts.length)).toBeGreaterThan(0);
@@ -836,7 +841,7 @@ test("with a failing and an open finding, the warning leads and each says its st
   );
 });
 
-test("a switch from a counterexample to a program Lean accepts clears its warning at once", async ({
+test("a switch from a counterexample to a program Lean accepts clears its warning", async ({
   page,
 }) => {
   await page.goto(simulator);
@@ -847,20 +852,19 @@ test("a switch from a counterexample to a program Lean accepts clears its warnin
   await expect(page.locator("#verdict-status")).toHaveText(
     "This is the counterexample. The simulator's check: Type float[E]: fails.",
   );
-  // As soon as the analysis has run, before any run of the new program: the type's finding needs
-  // no runs, and the earlier runs found nothing.
+  // With the first runs of the new program.
   const state = await page.evaluate(async () => {
     const store = await window.DeterminizeSim.ready;
-    store.source.value = "let x = uniform(0, 1) in\nlet y = gaussian(x, 1) in\nx * y";
+    window.write(store, "let x = uniform(0, 1) in\nlet y = gaussian(x, 1) in\nx * y");
     store.commitSource();
+    while (store.runs.premises.value === "waiting")
+      await new Promise((done) => requestAnimationFrame(done));
     return {
-      ok: store.analysis.value.ok,
-      ready: store.samplesReady.value,
       hidden: (document.querySelector("#verdict") as HTMLElement).hidden,
       framed: document.querySelector("#determinized-pane")?.classList.contains("uncovered"),
     };
   });
-  expect(state).toEqual({ ok: true, ready: false, hidden: true, framed: false });
+  expect(state).toEqual({ hidden: true, framed: false });
 });
 
 test("the check's status line changes once while a program samples, not with every batch", async ({
@@ -883,7 +887,7 @@ test("the check's status line changes once while a program samples, not with eve
     watch(status, window.verdictTexts);
     watch(returns, window.returnedTexts);
     // Every run stops at the step limit, so the return probability is open and its count grows.
-    store.source.value = "let f = rec f n => if n < 0 then uniform(0, 1) else f (n + 1) in f 0";
+    window.write(store, "let f = rec f n => if n < 0 then uniform(0, 1) else f (n + 1) in f 0");
     store.commitSource();
   });
   // Across a few batches, however fast the machine: the return finding's count changes with each,
@@ -902,19 +906,18 @@ test("a new program shows none of the previous program's run-based findings", as
   await pick(page, "Gaussian bound");
   await sampled(page, 1000);
   await expect(page.locator("#premise-safe")).toBeVisible();
-  // Right after the counterexample's commit, before its first runs: only the analysis's finding.
+  // With the counterexample's first runs: only its own finding.
   const shown = await page.evaluate(async () => {
     const store = await window.DeterminizeSim.ready;
-    store.source.value = "let x = uniform[E](0, 1) in\nlet y = gaussian[E](x, 1) in\nx * y";
+    window.write(store, "let x = uniform[E](0, 1) in\nlet y = gaussian[E](x, 1) in\nx * y");
     store.commitSource();
-    return {
-      ready: store.samplesReady.value,
-      items: [...document.querySelectorAll("#verdict li")]
-        .filter((li) => !(li as HTMLElement).hidden)
-        .map((li) => li.id),
-    };
+    while (store.runs.premises.value === "waiting")
+      await new Promise((done) => requestAnimationFrame(done));
+    return [...document.querySelectorAll("#verdict li")]
+      .filter((li) => !(li as HTMLElement).hidden)
+      .map((li) => li.id);
   });
-  expect(shown).toEqual({ ready: false, items: ["premise-type"] });
+  expect(shown).toEqual(["premise-type"]);
 });
 
 test("a literal division by zero fails domain safety, with its witness and the frame", async ({
@@ -961,10 +964,10 @@ test("the check keeps its earlier verdict until runs of the new program after ru
     // cancels its first batch.
     const program =
       "let w = (rec f n => if n <= 0 then 0 else f (n - 1)) 3000 in\nlet _ = observe(false) in\nw";
-    store.source.value = program;
+    window.write(store, program);
     store.commitSource();
     setTimeout(() => {
-      store.source.value = `${program} `;
+      window.write(store, `${program} `);
     }, 5);
   });
   await expect(page.locator("#verdict")).toBeVisible({ timeout: 30_000 });
@@ -1309,9 +1312,9 @@ test("stepping across pages, hovering and scrubbing move neither the bar nor the
       if (program !== longest) continue;
       // Stepping with the arrow keys scrolls the source editor to the lines the steps reduce,
       // never the page.
-      const followed = await page.evaluate(async () => {
+      const scroller = await page.locator("#program .cm-scroller").elementHandle();
+      const followed = await page.evaluate(async (scroller) => {
         const region = document.querySelector("#step-table") as HTMLElement;
-        const scroller = document.querySelector("#editor .cm-scroller") as Element;
         region.focus({ preventScroll: true });
         const scrollY = window.scrollY;
         let most = 0;
@@ -1319,10 +1322,10 @@ test("stepping across pages, hovering and scrubbing move neither the bar nor the
           region.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
           await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
           if (window.scrollY !== scrollY) return { most, pageScrolled: true };
-          most = Math.max(most, scroller.scrollTop);
+          most = Math.max(most, scroller?.scrollTop ?? 0);
         }
         return { most, pageScrolled: false };
-      });
+      }, scroller);
       expect(followed.pageScrolled, `at ${width} px`).toBe(false);
       expect(followed.most, `at ${width} px`).toBeGreaterThan(0);
     }
@@ -1355,7 +1358,7 @@ test("an edit and its new run leave the source editor at the caret", async ({ pa
   await page.keyboard.press("Control+End");
   await page.keyboard.type(" ");
   await page.mouse.move(0, 0);
-  const scroller = page.locator("#editor .cm-scroller");
+  const scroller = page.locator("#program .cm-scroller");
   const atCaret = await scroller.evaluate((element) => element.scrollTop);
   expect(atCaret).toBeGreaterThan(0);
   // The edit is checked and run again, which moves the highlight to the new run's first step.
@@ -1395,7 +1398,7 @@ test("hovering a node in the determinized program marks the rows that reduce it"
   await page.goto(simulator);
   await passed(page);
   const scrollY = await page.evaluate(() => window.scrollY);
-  const lines = page.getByRole("textbox", { name: "Determinized program" }).locator(".cm-line");
+  const lines = page.getByRole("region", { name: "Determinized program" }).locator(".code-line");
   // The x of `x * y`, not a sample site: the smallest span that a step reduces around it is the
   // product (step 5).
   const product = await lines.nth(2).boundingBox();
@@ -1458,51 +1461,38 @@ test("a deep recursion stops where the step table grows too large, without a lon
 
 test("a newer program replaces the step table's computation in flight", async ({ page }) => {
   const deep = "let u = uniform(0, 1) in (rec f n => if n < 1 then u else 1 + f (n - 1)) 2000";
-  const workers: string[] = [];
-  page.on("worker", (started) => workers.push(new URL(started.url()).pathname));
   await page.goto(linkTo(deep, 1));
-  // In one task of the page, so that the deep recursion, which takes its worker about 2 s, is
+  // In one task of the page, so that the deep recursion, which takes the worker about 2 s, is
   // still being computed when the newer program arrives.
   await page.evaluate(async () => {
     const store = await window.DeterminizeSim.ready;
     if (store.trace.value.kind !== "computing") throw new Error("the deep recursion is computed");
-    store.source.value = "1 + 2";
+    window.write(store, "1 + 2");
     store.commitSource();
   });
   await expect
     .poll(() => stepRun(page), { timeout: traceTimeout })
     .toEqual({ seed: 1, steps: 1, ok: true });
-  // The worker that computed the deep recursion was terminated and replaced.
-  expect(workers.filter((path) => path.endsWith("/trace-worker.js"))).toHaveLength(2);
 });
 
 /** Both programs' exact values as the page's store has them: their outcomes' kinds once both
  * explorations have ended, else null. */
 function exactKinds(page: Page) {
   return page.evaluate(async () => {
-    const exact = (await window.DeterminizeSim.ready).exact.value;
-    if (!exact?.done) return null;
-    return [exact.programs.source.kind, exact.programs.determinized.kind];
+    const { panes, runs } = await window.DeterminizeSim.ready;
+    const exact = panes.exact.value;
+    if (runs.exact.value === "waiting" || !exact?.done) return null;
+    return [exact.source.kind, exact.determinized.kind];
   });
 }
 
-test("exploring the dungeon in its worker to Lean's state limit leaves no long task, as a median", async ({
+test("exploring the dungeon to Lean's state limit leaves no long task, as a median", async ({
   page,
 }) => {
   await page.goto(simulator);
   await pick(page, "Dungeon crawl");
   await sampled(page, 200);
   await expect.poll(() => exactKinds(page), { timeout: 30_000 }).toEqual(["limit", "limit"]);
-  const limits = await page.evaluate(async () => {
-    const { programs } = (await window.DeterminizeSim.ready).exact.value ?? {};
-    return [programs?.source, programs?.determinized].map((state) =>
-      state?.kind === "limit" ? [state.limit, state.discovered] : null,
-    );
-  });
-  expect(limits).toEqual([
-    ["states", 10001],
-    ["states", 10001],
-  ]);
   // Each edit, a final line break added or taken away, explores both programs again to the limit.
   await watchLongTasks(page);
   const program = await page.evaluate(async () => (await window.DeterminizeSim.ready).source.value);
@@ -1510,7 +1500,7 @@ test("exploring the dungeon in its worker to Lean's state limit leaves no long t
     await page.evaluate(
       async (text) => {
         const store = await window.DeterminizeSim.ready;
-        store.source.value = text;
+        window.write(store, text);
         store.commitSource();
       },
       i % 2 === 0 ? `${program}\n` : program,
@@ -1522,60 +1512,11 @@ test("exploring the dungeon in its worker to Lean's state limit leaves no long t
   expect(median, `long tasks per exploration (ms): ${each}`).toBeLessThanOrEqual(200);
 });
 
-test("a newer program replaces a worker busy with a long step of an exploration", async ({
-  page,
-}) => {
-  const workers: Worker[] = [];
-  page.on("worker", (started) => {
-    if (new URL(started.url()).pathname.endsWith("/exact-worker.js")) workers.push(started);
-  });
-  await page.goto(simulator);
-  await expect.poll(() => exactKinds(page)).not.toBe(null);
-  expect(workers).toHaveLength(1);
-  const [busy] = workers;
-  // The worker's next slice of an exploration is a step that doesn't end: it says that it has
-  // begun, then keeps the worker's thread.
-  await busy.evaluate(() => {
-    const defer = self.setTimeout;
-    self.setTimeout = ((_task: () => void, delay?: number) => {
-      self.setTimeout = defer;
-      return defer(() => {
-        console.log("a long step");
-        for (;;) {
-          // The step goes on until the page terminates the worker.
-        }
-      }, delay);
-    }) as typeof setTimeout;
-  });
-  const commit = (program: string) =>
-    page.evaluate(async (source) => {
-      const store = await window.DeterminizeSim.ready;
-      store.source.value = source;
-      store.commitSource();
-    }, program);
-  const step = busy.waitForEvent("console");
-  await commit("uniform(0, 1) * 2");
-  expect((await step).text()).toBe("a long step");
-  expect(await exactKinds(page)).toBe(null);
-  const closed = busy.waitForEvent("close");
-  await commit("1 + 2");
-  await expect.poll(() => exactKinds(page), { timeout: 10_000 }).toEqual(["finite", "finite"]);
-  // The busy worker was terminated and replaced.
-  await closed;
-  expect(workers).toHaveLength(2);
-});
-
 test("an edit within an exploration's first frame replaces it with the new program's", async ({
   page,
 }) => {
-  const workers: string[] = [];
-  page.on("worker", (started) => {
-    const path = new URL(started.url()).pathname;
-    if (path.endsWith("/exact-worker.js")) workers.push(path);
-  });
   await page.goto(simulator);
   await expect.poll(() => exactKinds(page)).not.toBe(null);
-  const started = workers.length;
   const dungeon = readFileSync(
     new URL("../../examples/paper/dungeon.det", import.meta.url),
     "utf8",
@@ -1583,22 +1524,13 @@ test("an edit within an exploration's first frame replaces it with the new progr
   // Both edits in one task of the page, so that the dungeon's exploration hasn't reported yet.
   await page.evaluate(async (program) => {
     const store = await window.DeterminizeSim.ready;
-    store.source.value = program;
+    window.write(store, program);
     store.commitSource();
-    store.source.value = "1 + 2";
+    window.write(store, "1 + 2");
     store.commitSource();
   }, dungeon);
   await expect.poll(() => exactKinds(page)).toEqual(["finite", "finite"]);
-  const exact = await page.evaluate(async () => (await window.DeterminizeSim.ready).exact.value);
-  expect(exact?.source).toBe("1 + 2");
-  // The worker that had started on the dungeon was replaced.
-  expect(workers.slice(started)).toEqual(["/determinize/sim/exact-worker.js"]);
-});
-
-test("from disk, the finite models are explored on the page's thread", async ({ page }) => {
-  await page.goto(fromDisk);
-  await pick(page, "Noisy iteration");
-  await expect.poll(() => exactKinds(page)).toEqual(["draw", "finite"]);
+  await expect(page.locator("#exact")).toContainText("3");
 });
 
 test("a link to an example the gallery doesn't have selects none", async ({ page }) => {
@@ -1649,23 +1581,29 @@ test("a readable link clears an unreadable one's notice", async ({ page }) => {
 test("diagnostics follow the text", async ({ page }) => {
   await page.goto(simulator);
   await pick(page, "Bad E-branching");
-  const marks = page.locator(".cm-lintRange-error, .cm-lintPoint");
+  const marks = page.locator("#program .cm-lintRange-error, #program .cm-lintPoint");
   await expect(marks).toHaveCount(1);
-  await expect(page.locator(".cm-lint-marker-error")).toHaveCount(1);
   await page.locator(".cm-content").first().click();
   await page.keyboard.press("Control+A");
   await page.keyboard.type("1 + 2");
   await expect(marks).toHaveCount(0);
+  await expect(page.locator(".program-code")).toHaveText("1 + 2");
   await page.keyboard.press("Control+Z");
   await expect(marks).toHaveCount(1);
+  // Chromium styles the line whose text it replaces, which the page's policy refuses and
+  // CodeMirror would undo.
+  const others = errors.get(page)?.filter((text) => !text.startsWith("Applying inline style"));
+  errors.set(page, others ?? []);
 });
 
 test("Tab moves the focus out of the editor", async ({ page }) => {
   await page.goto(simulator);
   await page.locator(".cm-content").first().click();
+  // Tab indents there, and Escape hands it back, as the editor's description says.
+  await page.keyboard.press("Escape");
   await page.keyboard.press("Tab");
   // The determinized program's pane may take the focus next; the source editor has let it go.
-  expect(await page.evaluate(() => document.activeElement?.closest("#editor") ?? null)).toBe(null);
+  expect(await page.evaluate(() => document.activeElement?.closest("#program") ?? null)).toBe(null);
 });
 
 test("the step controls move the current step, and both panes highlight what it reduces", async ({
@@ -1680,10 +1618,8 @@ test("the step controls move the current step, and both panes highlight what it 
   await expect(page.locator("#step-of")).toHaveText("Step 3 of 5");
   await expect(page.locator('.step[aria-current="step"]')).toHaveAttribute("data-step", "3");
   // Step 3 draws y: the source's line 2 and its counterpart, the mean, are highlighted.
-  const source = page.getByRole("textbox", { name: "Source program" });
-  const determinized = page.getByRole("textbox", { name: "Determinized program" });
-  await expect(source.locator(".cm-linked")).toHaveText(["let y = gaussian[E](x, 1) in"]);
-  await expect(determinized.locator(".cm-linked")).toHaveText(["let y = mean_gauss(x, 1) in"]);
+  await expect(linkedSource(page)).toHaveText(["let y = gaussian[E](x, 1) in"]);
+  await expect(linkedDeterminized(page)).toHaveText(["let y = mean_gauss(x, 1) in"]);
   await expect(page.locator('.step[data-step="3"]')).toContainText("E draw, source only: y = ");
   await page.locator("#step-table").focus();
   await page.keyboard.press("ArrowUp");
@@ -1727,9 +1663,8 @@ test("the parts of a row that correspond share a tint, and hovering one outlines
 test("hovering a sample site marks the rows that draw it and its counterpart", async ({ page }) => {
   await page.goto(simulator);
   await passed(page);
-  await page.locator(".cm-mode-hint").nth(1).hover();
-  const determinized = page.getByRole("textbox", { name: "Determinized program" });
-  await expect(determinized.locator(".cm-linked")).toHaveText(["let y = mean_gauss(x, 1) in"]);
+  await page.locator("#program .cm-line").getByText("gaussian", { exact: true }).hover();
+  await expect(linkedDeterminized(page)).toHaveText(["let y = mean_gauss(x, 1) in"]);
   await expect(page.locator(".step.linked")).toHaveCount(1);
   await expect(page.locator(".step.linked")).toHaveAttribute("data-step", "3");
 });
@@ -1832,29 +1767,43 @@ for (const colorScheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme });
     await page.goto(simulator);
     await passed(page);
+    // Both programs' colours and the hints come after their text.
+    await expect(page.locator("#program .pg-inlay-hint.mode-e").first()).toBeVisible();
+    await expect(page.locator("#program .pg-inlay-hint.mode-g").first()).toBeVisible();
+    await expect(page.locator("#program .cm-line .pg-t-constant").first()).toBeVisible();
+    await expect(page.locator(".program-code .pg-t-keyword").first()).toBeVisible();
     const colours = await page.evaluate(() => {
       const colour = (element: Element | undefined | null) =>
         element ? getComputedStyle(element).color : "";
-      const token = (root: string, text: string) =>
-        [...document.querySelectorAll(`${root} .cm-line span`)].find(
+      // The playground's shadow root holds the editor's.
+      const roots = [document.querySelector("#program")?.shadowRoot];
+      for (const root of roots) {
+        for (const element of root?.querySelectorAll("*") ?? []) {
+          if (element.shadowRoot) roots.push(element.shadowRoot);
+        }
+      }
+      const editor = roots.find((root) => root?.querySelector(".cm-line"));
+      const source = (selector: string) => editor?.querySelector(selector);
+      const token = (text: string) =>
+        [...(editor?.querySelectorAll(".cm-line span") ?? [])].findLast(
           (span) => span.textContent === text,
         );
       return {
         syntax: [
-          colour(token("#editor", "let")),
-          colour(token("#editor", "uniform")),
-          colour(token("#editor", "0")),
-          colour(token("#determinized-editor", "let")),
+          colour(token("let")),
+          colour(token("uniform")),
+          colour(token("0")),
+          colour(document.querySelector(".program-code .pg-t-keyword")),
           colour(document.querySelector(".state .tok-keyword")),
           colour(document.querySelector(".state .tok-dist")),
           colour(document.querySelector(".state .tok-number")),
         ],
         modes: [
-          colour(document.querySelector("#editor .cm-mode-e")),
-          colour(document.querySelector("#editor .cm-mode-g")),
+          colour(source(".mode-e")),
+          colour(source(".mode-g")),
           colour(document.querySelector(".tok-mode-e")),
           colour(document.querySelector(".tok-mode-g")),
-          colour(document.querySelector("#determinized-editor .cm-mean")),
+          colour(document.querySelector(".program-code .mean")),
         ],
         ink: getComputedStyle(document.body).color,
         ground: getComputedStyle(document.body).backgroundColor,
@@ -1879,9 +1828,9 @@ test("at 390 px a wrapped line's rows after its first start two columns past its
   await page.setViewportSize({ width: 390, height: 844 });
   const long = "x * 2 + x * 3 + x * 4 + x * 5 + x * 6 + x * 7 + x * 8 + x * 9";
   await page.goto(linkTo(`let f = fun x =>\n    ${long}\nin\nf (uniform(0, 1))`, 1));
-  await expect(page.locator("#determinized-editor .cm-line").first()).toBeVisible();
+  await expect(page.locator(".program-code .code-line").first()).toBeVisible();
   // For each line, its indent in columns, a character's width, and where each row starts.
-  const lines = await page.locator(".cm-line").evaluateAll((elements) =>
+  const lines = await page.locator(".cm-line, .code-line").evaluateAll((elements) =>
     elements.map((line) => {
       const range = document.createRange();
       const starts: number[] = [];
@@ -1914,14 +1863,26 @@ test("at 390 px a wrapped line's rows after its first start two columns past its
 
 test("inferred modes show as hints, and hovers give each site's reason", async ({ page }) => {
   await page.goto(simulator);
-  const hints = page.locator(".cm-mode-hint");
+  const hints = page.locator(".pg-inlay-hint");
   await expect(hints).toHaveText(["[G]", "[E]"]);
-  await hints.nth(1).hover();
-  const tooltip = page.locator(".cm-tooltip-hover");
-  await expect(tooltip).toContainText(
-    "E: replaced by its mean. The output depends on this draw affinely. (Mode: affinity in the Lean development.)",
-  );
-  await expect(tooltip).toContainText("Type: float[E]");
+  // The editor loads its hover boxes as the pointer first comes over it, and answers the next move.
+  await expect(page.locator('#program .cm-content[contenteditable="true"]')).toBeVisible();
+  const draw = page.locator("#program .cm-line").getByText("gaussian", { exact: true });
+  await expect(async () => {
+    await draw.hover({ position: { x: 4, y: 4 } });
+    await draw.hover();
+    await expect(page.locator("#program .cm-tooltip-hover")).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  const tooltip = page.locator("#program .cm-tooltip-hover");
+  await expect(tooltip).toContainText("Mode E: determinization replaces this draw by its mean");
+  await expect(tooltip).toContainText("The output depends on this draw affinely.");
+  await expect(tooltip).toContainText("gaussian(x, 1) : float[E]");
+  // The hint beside a draw says the same of it.
+  await page.mouse.move(0, 0);
+  await expect(tooltip).toBeHidden();
+  await hints.first().hover();
+  await expect(tooltip).toContainText("Mode G: the draw stays random");
+  await expect(tooltip).toContainText("uniform(0, 1) : float[G]");
 });
 
 for (const colorScheme of ["light", "dark"] as const) {

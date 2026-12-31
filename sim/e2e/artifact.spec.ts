@@ -57,6 +57,17 @@ test("the simulator runs from disk and links back", async ({ page }) => {
       { timeout: 30_000 },
     )
     .toBe(true);
+  // The language server, the runs and Graphviz, whose files the page's script holds.
+  await expect(page.locator("#program .pg-inlay-hint")).toHaveText(["[G]", "[E]"]);
+  await expect
+    .poll(() =>
+      page.evaluate(async () => (await window.DeterminizeSim.ready).progress.value?.state),
+    )
+    .toBe("done");
+  await page.locator("#example-button").click();
+  await page.locator("#gallery").getByRole("link", { name: "Retransmission", exact: true }).click();
+  await page.getByRole("button", { name: "Show the Markov chains" }).click();
+  await expect(page.locator("#chain-det .node")).toHaveCount(8);
   const docs = page.locator('a[href^="../docs/"]').first();
   expect(await docs.evaluate((a) => (a as HTMLAnchorElement).href)).toMatch(/\/website\/docs\//);
   await page.locator('a[href="../index.html"]').first().click();

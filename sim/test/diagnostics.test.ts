@@ -2,18 +2,10 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { analyze } from "../src/core/compiler/analyze.ts";
-import { lintDiagnostics, normalizeDiagnostics } from "../src/ui/editor.ts";
+import { diagnostics, lines } from "../src/playground/language.ts";
 import type { CliFixture } from "./lean-cli.ts";
 
 const cases = [
-  {
-    name: "empty program",
-    source: "",
-    message: "expected expression before end of input",
-    from: 0,
-    to: 0,
-    highlight: "",
-  },
   {
     name: "let binding missing value",
     source: "let x =",
@@ -128,6 +120,16 @@ const cases = [
   },
 ];
 
+/** The editor's diagnostics of `text`, with offsets for their positions. */
+function shown(text: string) {
+  const at = lines(text);
+  return diagnostics(text).map(({ range, ...rest }) => ({
+    from: at.offset(range.start),
+    to: at.offset(range.end),
+    ...rest,
+  }));
+}
+
 for (const item of cases) {
   test(`diagnostic: ${item.name}`, () => {
     const result = analyze(item.source);
@@ -135,7 +137,7 @@ for (const item of cases) {
     assert.equal(result.diagnostics.length, 1);
     assert.equal(result.diagnostics[0].message, item.message);
 
-    const diagnostic = normalizeDiagnostics(result, item.source)[0];
+    const diagnostic = shown(item.source)[0];
     assert.deepEqual(
       {
         from: diagnostic.from,
@@ -153,14 +155,10 @@ for (const item of cases) {
   });
 }
 
-test("the editor shows Lean's rejections as errors from the stage that rejects", () => {
-  const source = "let x = uniform[E](0, 1) in x * x";
-  const [diagnostic] = lintDiagnostics(analyze(source), source);
-  assert.deepEqual(
-    { severity: diagnostic.severity, source: diagnostic.source },
-    { severity: "error", source: "Lean's front end, inference" },
-  );
-  assert.deepEqual(lintDiagnostics(analyze("1 + 2"), "1 + 2"), []);
+test("the editor shows Lean's rejections as errors with the stage that rejects", () => {
+  const [{ severity, code }] = shown("let x = uniform[E](0, 1) in x * x");
+  assert.deepEqual({ severity, code }, { severity: 1, code: "inference" });
+  for (const text of ["1 + 2", "", "  \n"]) assert.deepEqual(shown(text), []);
 });
 
 test("a negative discrete weight gets Lean's message, as in discrete-negative.det", () => {
@@ -179,7 +177,7 @@ test("a negative discrete weight gets Lean's message, as in discrete-negative.de
     const result = analyze(source);
     assert.equal(result.ok, false, source);
     assert.equal(result.stage, "elaboration");
-    const [diagnostic] = normalizeDiagnostics(result, source);
+    const [diagnostic] = shown(source);
     assert.equal(diagnostic.message, lean.message);
     assert.equal(source.slice(diagnostic.from, diagnostic.to), weight);
   }

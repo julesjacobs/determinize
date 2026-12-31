@@ -1,5 +1,5 @@
 {
-  "manifest": 1,
+  "$schema": "https://paidia-dev.github.io/schemas/source.v1.json",
   "id": "determinize",
   "name": "Determinize",
   "version": "0.1.0",
@@ -21,12 +21,30 @@
   "workers": [
     {
       "id": "server",
-      "serves": ["lsp", "outputs"],
+      "serves": ["lsp"],
       "variants": [
         {
           "runtime": "js",
           "entry": "server.js",
           "files": ["server.js"],
+          "policy": "wasm"
+        }
+      ]
+    },
+    {
+      "id": "runner",
+      "serves": ["outputs"],
+      "variants": [
+        {
+          "runtime": "js",
+          "entry": "runner.js",
+          "files": [
+            "runner.js",
+            {
+              "path": "viz.js",
+              "lazy": true
+            }
+          ],
           "policy": "wasm"
         }
       ]
@@ -40,7 +58,26 @@
       "kinds": [
         "text/plain",
         "application/vnd.playground.code+json",
-        "application/vnd.playground.diagnostics+json"
+        "application/vnd.playground.diagnostics+json",
+        "application/vnd.determinize.program+json",
+        "application/vnd.determinize.rejection+json"
+      ],
+      "parts": [
+        {
+          "id": "program",
+          "title": "Program",
+          "kinds": [
+            "text/plain",
+            "application/vnd.playground.code+json",
+            "application/vnd.playground.diagnostics+json",
+            "application/vnd.determinize.program+json"
+          ]
+        },
+        {
+          "id": "rejection",
+          "title": "Rejection",
+          "kinds": ["application/vnd.determinize.rejection+json"]
+        }
       ]
     },
     {
@@ -58,11 +95,48 @@
       "title": "Histogram",
       "triggers": ["run"],
       "timeoutMs": 30000,
+      "params": [
+        {
+          "id": "seed",
+          "title": "Seed",
+          "type": "integer",
+          "default": 1,
+          "minimum": 0
+        },
+        {
+          "id": "runs",
+          "title": "Runs",
+          "type": "integer",
+          "default": 10000,
+          "minimum": 1,
+          "maximum": 100000
+        }
+      ],
       "kinds": [
         "text/plain",
         "image/svg+xml",
         "application/vnd.playground.table+json",
-        "application/vnd.playground.diagnostics+json"
+        "application/vnd.playground.diagnostics+json",
+        "application/vnd.determinize.distributions+json",
+        "application/vnd.determinize.bins+json"
+      ],
+      "parts": [
+        {
+          "id": "chart",
+          "title": "Chart",
+          "kinds": [
+            "text/plain",
+            "image/svg+xml",
+            "application/vnd.playground.table+json",
+            "application/vnd.playground.diagnostics+json",
+            "application/vnd.determinize.distributions+json"
+          ]
+        },
+        {
+          "id": "bins",
+          "title": "Bins",
+          "kinds": ["application/vnd.determinize.bins+json"]
+        }
       ]
     },
     {
@@ -70,10 +144,46 @@
       "title": "Statistics",
       "triggers": ["run"],
       "timeoutMs": 30000,
+      "params": [
+        {
+          "id": "seed",
+          "title": "Seed",
+          "type": "integer",
+          "default": 1,
+          "minimum": 0
+        },
+        {
+          "id": "runs",
+          "title": "Runs",
+          "type": "integer",
+          "default": 10000,
+          "minimum": 1,
+          "maximum": 100000
+        }
+      ],
       "kinds": [
         "text/plain",
         "application/vnd.playground.table+json",
-        "application/vnd.playground.diagnostics+json"
+        "application/vnd.playground.diagnostics+json",
+        "application/vnd.determinize.estimates+json",
+        "application/vnd.determinize.reduction+json"
+      ],
+      "parts": [
+        {
+          "id": "estimates",
+          "title": "Estimates",
+          "kinds": [
+            "text/plain",
+            "application/vnd.playground.table+json",
+            "application/vnd.playground.diagnostics+json",
+            "application/vnd.determinize.estimates+json"
+          ]
+        },
+        {
+          "id": "reduction",
+          "title": "Reduction",
+          "kinds": ["application/vnd.determinize.reduction+json"]
+        }
       ]
     },
     {
@@ -81,10 +191,28 @@
       "title": "Premises",
       "triggers": ["run"],
       "timeoutMs": 30000,
+      "params": [
+        {
+          "id": "seed",
+          "title": "Seed",
+          "type": "integer",
+          "default": 1,
+          "minimum": 0
+        },
+        {
+          "id": "runs",
+          "title": "Runs",
+          "type": "integer",
+          "default": 10000,
+          "minimum": 1,
+          "maximum": 100000
+        }
+      ],
       "kinds": [
         "application/vnd.playground.verdicts+json",
         "text/plain",
-        "application/vnd.playground.diagnostics+json"
+        "application/vnd.playground.diagnostics+json",
+        "application/vnd.determinize.check+json"
       ]
     },
     {
@@ -92,10 +220,20 @@
       "title": "Steps",
       "triggers": ["change"],
       "timeoutMs": 10000,
+      "params": [
+        {
+          "id": "seed",
+          "title": "Seed",
+          "type": "integer",
+          "default": 1,
+          "minimum": 0
+        }
+      ],
       "kinds": [
+        "application/vnd.playground.trace+json",
         "text/plain",
-        "application/vnd.playground.code+json",
-        "application/vnd.playground.diagnostics+json"
+        "application/vnd.playground.diagnostics+json",
+        "application/vnd.determinize.steps+json"
       ]
     },
     {
@@ -106,7 +244,8 @@
       "kinds": [
         "text/plain",
         "application/vnd.playground.table+json",
-        "application/vnd.playground.diagnostics+json"
+        "application/vnd.playground.diagnostics+json",
+        "application/vnd.determinize.exact+json"
       ]
     },
     {
@@ -117,7 +256,26 @@
       "kinds": [
         "text/plain",
         "application/vnd.playground.graph+json",
-        "application/vnd.playground.diagnostics+json"
+        "application/vnd.playground.diagnostics+json",
+        "application/vnd.determinize.chain+json",
+        "application/vnd.determinize.transitions+json"
+      ],
+      "parts": [
+        {
+          "id": "chain",
+          "title": "Chain",
+          "kinds": [
+            "text/plain",
+            "application/vnd.playground.graph+json",
+            "application/vnd.playground.diagnostics+json",
+            "application/vnd.determinize.chain+json"
+          ]
+        },
+        {
+          "id": "transitions",
+          "title": "Transitions",
+          "kinds": ["application/vnd.determinize.transitions+json"]
+        }
       ]
     },
     {
@@ -128,7 +286,26 @@
       "kinds": [
         "text/plain",
         "application/vnd.playground.graph+json",
-        "application/vnd.playground.diagnostics+json"
+        "application/vnd.playground.diagnostics+json",
+        "application/vnd.determinize.chain+json",
+        "application/vnd.determinize.transitions+json"
+      ],
+      "parts": [
+        {
+          "id": "chain",
+          "title": "Chain",
+          "kinds": [
+            "text/plain",
+            "application/vnd.playground.graph+json",
+            "application/vnd.playground.diagnostics+json",
+            "application/vnd.determinize.chain+json"
+          ]
+        },
+        {
+          "id": "transitions",
+          "title": "Transitions",
+          "kinds": ["application/vnd.determinize.transitions+json"]
+        }
       ]
     }
   ],

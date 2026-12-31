@@ -1,7 +1,7 @@
 # Checks the simulator's formatting and lint with Biome and its types with TypeScript, runs its
-# tests, builds it into sim/dist/ and uploads that directory as the `simulator` artifact, and
-# checks its playground package with the playgrounds' conformance kit. On main,
-# pages.yml runs this workflow and publishes the artifact.
+# tests, checks its playground package with paidia's conformance kit, builds its page with the flake
+# (packages.simulator) and uploads it as the `simulator` artifact. On main, pages.yml runs this
+# workflow and publishes the artifact.
 #
 # Every `run` step executes inside the flake's `sim` dev shell, so Node.js, npm and Biome are the
 # versions flake.lock pins. The shell also links sim/node_modules, which Nix builds from
@@ -24,6 +24,7 @@ on:
       - flake-modules/systems.nix
       - flake-modules/devshells/sim.nix
       - flake-modules/playground.nix
+      - flake-modules/simulator.nix
       - .github/workflows/sim.yml
   workflow_call:
   workflow_dispatch:
@@ -56,16 +57,19 @@ jobs:
         run: npm run typecheck
       - name: Test
         run: npm test
-      - name: Build
-        run: npm run build
       - name: Check the playground package
         run: >-
           nix build --no-link -L .#checks.x86_64-linux.playground-conformance
           .#checks.x86_64-linux.playground-flake-module
+      - name: Build
+        id: build
+        run: |
+          simulator="$(nix build -L --no-link --print-out-paths .#simulator)"
+          echo "simulator=$simulator" >> "$GITHUB_OUTPUT"
       - name: Upload the simulator
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: simulator
-          path: sim/dist/
+          path: ${{ steps.build.outputs.simulator }}
           if-no-files-found: error
           retention-days: 1

@@ -1,0 +1,32 @@
+{
+  "invalid": { "text": "let x = uniform(0, 1) in" },
+  "diagnostic": { "text": "let x = uniform(0, 1) in" },
+  "hover": {
+    "text": "let x = uniform(0, 1) in\nlet y = gaussian(x, 1) in\nx * y",
+    "line": 1,
+    "character": 9,
+    "contains": "Mode E"
+  },
+  "completion": {
+    "text": "let speed = 1 in\nsp",
+    "line": 1,
+    "character": 2,
+    "label": "speed"
+  },
+  "inlayHints": {
+    "text": "let x = uniform(0, 1) in\nlet y = gaussian(x, 1) in\nx * y",
+    "contains": "[E]"
+  },
+  "signatureHelp": {
+    "text": "let x = gamma[E](2, ",
+    "line": 0,
+    "character": 20,
+    "contains": "gamma(shape, rate)"
+  },
+  "definition": {
+    "text": "let x = 1 in\nx",
+    "line": 1,
+    "character": 0,
+    "target": { "line": 0, "character": 4 }
+  }
+}

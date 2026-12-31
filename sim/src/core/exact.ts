@@ -1,10 +1,8 @@
 // Exact values of both programs from their finite models: the exploration and statistics of the
 // port of Lean's `Finite/*`, of the source and then of the determinized program, plain or in the
 // additive mode, with each complete model's chain, its probability-1 steps contracted.
-// Exploration and the solve run in slices of about 50 ms, after each of which the thread they run
-// on handles messages and gets the progress; a newer request replaces an older one. The exact
-// worker runs them, and so does the page where no worker can start.
-import { analyze } from "./compiler/analyze.ts";
+// Exploration and the solve run in slices of about 50 ms, between which the runner's thread
+// handles messages and sends the progress.
 import type { Mode } from "./compiler/ast.ts";
 import type { Program } from "./compiler/core.ts";
 import { contract } from "./finite/chain.ts";
@@ -18,7 +16,6 @@ import { rewardExplorer, rewardStatisticsSteps } from "./finite/reward.ts";
 import { defaultSolveStates } from "./finite/solve.ts";
 import type { Solved } from "./finite/statistics.ts";
 import { statisticsSteps } from "./finite/statistics.ts";
-import type { ExactRequest, ExactResponse } from "./protocol.ts";
 import { sliceMs } from "./sampler.ts";
 
 /** An exact number: Lean's fraction, as `.result.json` writes it, and its nearest double. */
@@ -58,7 +55,7 @@ export type ChainData =
   | { kind: "chain"; entry: string; nodes: ChainNode[]; edges: ChainEdge[] }
   | { kind: "too large"; nodes: number; edges: number };
 
-/** The largest chain that the worker sends. */
+/** The largest chain that the simulator draws. */
 export const chainCap = { nodes: 30, edges: 60 };
 
 /**
@@ -173,132 +170,78 @@ export function* outcomeSteps(
   };
 }
 
-/** What the explorer needs from the thread it runs on. */
-export interface ExactHost {
-  post(response: ExactResponse): void;
-  /** Runs `task` once the thread has handled what is pending, as `setTimeout(task, 0)` does. */
-  defer(task: () => void): void;
-  now(): number;
-}
-
-interface Job {
-  generation: number;
-  /** The programs left to explore, the current one first. */
-  queue: {
-    subject: Subject;
-    run: (deadline: () => boolean) => Exploration | RewardExploration | null;
-    progress: () => { discovered: number };
-    /** The solve of its complete exploration, once that has ended. */
-    solving: Generator<void, ExactOutcome> | null;
-  }[];
+/** Both programs' explorations, in slices. */
+export interface ProgramsExploration {
+  /** Each program's exploration so far, or its outcome. */
   states: Record<Subject, ExactState>;
+  readonly done: boolean;
+  /** Goes on for about 50 ms. */
+  slice(): void;
 }
 
-/** The exploration of `program` in the mode of the request. */
+/** The exploration of `program` in Lean's additive mode or the plain one. */
 function start(program: Program, source: Program, additive: boolean) {
   return additive
     ? rewardExplorer(program, source, defaultLimits)
     : explorer(program, source, defaultLimits);
 }
 
-/** A finished reply with the same state for both programs. */
-function reply(generation: number, state: ExactState): ExactResponse {
-  return { type: "exact", generation, source: state, determinized: state, done: true };
-}
-
-export function createExactServer(host: ExactHost) {
-  let job: Job | null = null;
-  let scheduled = false;
-
-  function schedule() {
-    if (scheduled) return;
-    scheduled = true;
-    host.defer(slice);
-  }
-
-  function post(current: Job) {
-    host.post({
-      type: "exact",
-      generation: current.generation,
-      source: current.states.source,
-      determinized: current.states.determinized,
-      done: current.queue.length === 0,
-    });
-  }
-
-  function slice() {
-    scheduled = false;
-    const current = job;
-    if (!current) return;
-    const deadline = host.now() + sliceMs;
-    const late = () => host.now() >= deadline;
-    while (current.queue.length > 0) {
-      const [next] = current.queue;
-      try {
-        if (!next.solving) {
-          const result = next.run(late);
-          if (!result) {
-            current.states[next.subject] = {
-              kind: "exploring",
-              discovered: next.progress().discovered,
-            };
-            break;
-          }
-          next.solving = outcomeSteps(result);
-        }
-        let step = next.solving.next();
-        while (!step.done && !late()) step = next.solving.next();
-        if (!step.done) {
-          current.states[next.subject] = { kind: "solving", states: next.progress().discovered };
-          break;
-        }
-        current.states[next.subject] = step.value;
-      } catch (error) {
-        current.states[next.subject] = { kind: "error", message: String(error) };
-      }
-      current.queue.shift();
-      if (late()) break;
-    }
-    post(current);
-    if (current.queue.length === 0) job = null;
-    else schedule();
-  }
-
+/** The explorations of `programs`, the source first; `now` is the slices' clock. */
+export function exploreBoth(
+  programs: Record<Subject, Program>,
+  additive = true,
+  now = () => performance.now(),
+): ProgramsExploration {
+  const { source } = programs;
+  const states: Record<Subject, ExactState> = {
+    source: { kind: "exploring", discovered: 0 },
+    determinized: { kind: "exploring", discovered: 0 },
+  };
+  const queue = (["source", "determinized"] as const).map((subject) => ({
+    subject,
+    /** The steps of its exploration, once that has begun. */
+    exploration: null as ReturnType<typeof start> | null,
+    /** The solve of its complete exploration, once that has ended. */
+    solving: null as Generator<void, ExactOutcome> | null,
+  }));
   return {
-    handle(request: ExactRequest) {
-      job = null;
-      const exploring: ExactState = { kind: "exploring", discovered: 0 };
-      try {
-        const analysis = analyze(request.source);
-        if (!analysis.ok) {
-          // Nothing to explore; the reply says so, as the page waits for one.
-          const none: ExactState = { kind: "error", message: "Lean rejects the program" };
-          host.post(reply(request.generation, none));
-          return;
-        }
-        const { source, determinized } = analysis.program;
-        const subjects = [
-          ["source", source],
-          ["determinized", determinized],
-        ] as const;
-        job = {
-          generation: request.generation,
-          queue: subjects.map(([subject, program]) => ({
-            subject,
-            ...start(program, source, request.additive),
-            solving: null,
-          })),
-          states: { source: exploring, determinized: exploring },
-        };
-      } catch (error) {
-        host.post(reply(request.generation, { kind: "error", message: String(error) }));
-        return;
-      }
-      schedule();
+    states,
+    get done() {
+      return queue.length === 0;
     },
-    /** Drops the exploration in progress, if any. */
-    cancel() {
-      job = null;
+    slice() {
+      const deadline = now() + sliceMs;
+      const late = () => now() >= deadline;
+      while (queue.length > 0) {
+        const [next] = queue;
+        const { subject } = next;
+        try {
+          next.exploration ??= start(programs[subject], source, additive);
+          if (!next.solving) {
+            const result = next.exploration.run(late);
+            if (!result) {
+              const { discovered } = next.exploration.progress();
+              states[subject] = { kind: "exploring", discovered };
+              return;
+            }
+            next.solving = outcomeSteps(result);
+          }
+          let step = next.solving.next();
+          while (!step.done && !late()) step = next.solving.next();
+          if (!step.done) {
+            states[subject] = {
+              kind: "solving",
+              states: next.exploration.progress().discovered,
+            };
+            return;
+          }
+          states[subject] = step.value;
+        } catch (error) {
+          states[subject] = { kind: "error", message: String(error) };
+        }
+        queue.shift();
+        if (late()) return;
+      }
     },
   };
 }

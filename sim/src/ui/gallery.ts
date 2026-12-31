@@ -12,8 +12,8 @@ import type { Example } from "../core/examples.ts";
 import { examples } from "../core/examples.ts";
 import { encodeShare } from "../core/share.ts";
 import { noRuns } from "../core/statistics.ts";
+import { premiseVerdict } from "../core/verdict.ts";
 import type { Store } from "./store.ts";
-import { premiseVerdict } from "./verdict.ts";
 
 export interface GalleryElements {
   button: HTMLButtonElement;

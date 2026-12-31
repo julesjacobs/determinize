@@ -482,6 +482,167 @@
     }
   }
 
+  /* The playground's elements take the page's colours and type through paidia's tokens. */
+  paidia-playground,
+  paidia-output {
+    --pg-font: var(--font-text);
+    --pg-font-mono: var(--font-code);
+    --pg-font-size-code: var(--size-code);
+    --pg-font-size-ui: var(--size-ui);
+    --pg-line-height: var(--leading-code);
+    --pg-fg: var(--ink);
+    --pg-muted: var(--muted);
+    --pg-border: var(--rule);
+    --pg-radius: 3px;
+    --pg-surface: var(--ground);
+    --pg-accent: var(--given);
+    --pg-focus: var(--muted);
+    --pg-error: var(--alert);
+    --pg-editor-bg: var(--code-fill);
+    --pg-active-line: transparent;
+    /* On the editor's fill, a tint of 4 % keeps the modes and the line numbers above 4.5:1. */
+    --pg-linked: color-mix(in oklab, var(--ink) 4%, transparent);
+    --pg-tooltip-font: var(--font-text);
+    --pg-token-keyword: var(--syntax-keyword);
+    --pg-token-function: var(--syntax-name);
+    --pg-token-constant: var(--syntax-number);
+    --pg-token-parameter: inherit;
+    --pg-token-comment: var(--muted);
+    --pg-token-punctuation: var(--muted);
+    display: block;
+    min-width: 0;
+  }
+
+  /* An output is its pane alone: no frame, and as tall as what it shows. */
+  paidia-output {
+    --pg-output-max-height: none;
+    --pg-output-min-height: 0;
+  }
+
+  /* The page scrolls the panes that need it. */
+  paidia-output::part(root),
+  paidia-output::part(output) {
+    overflow: visible;
+    border: 0;
+  }
+
+  /* A pane between two views stands where its output does. */
+  paidia-output:has(+ .pane-between) {
+    position: absolute;
+  }
+
+  /* The page says itself that a pane loads or computes. */
+  paidia-output::part(placeholder),
+  paidia-output::part(outdated),
+  paidia-output::part(running) {
+    display: none;
+  }
+
+  /* Also while the code stands there before its editor. */
+  paidia-playground::part(editor) {
+    min-height: var(--pane-height);
+    border-radius: 3px;
+    background: var(--code-fill);
+  }
+
+  paidia-playground::part(editor-view) {
+    height: var(--pane-height);
+    border-radius: 3px;
+  }
+
+  /* The program before its editor is there. */
+  paidia-playground > pre {
+    height: var(--pane-height);
+    padding: var(--space-3) var(--space-4) var(--space-3) calc(2.9em + var(--space-1));
+    overflow: hidden;
+    border-radius: 3px;
+    background: var(--code-fill);
+    line-height: var(--leading-code);
+    white-space: pre-wrap;
+  }
+
+  /* The determinized program: the source editor's box, lines and marks. */
+  .program-code {
+    position: relative;
+    height: var(--pane-height);
+    padding-block: var(--space-3);
+    overflow: auto;
+    border-radius: 3px;
+    background: var(--code-fill);
+    font-family: var(--font-code);
+    font-size: var(--size-code);
+    line-height: var(--leading-code);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    counter-reset: line;
+  }
+
+  .code-line {
+    --gutter: 2.9em;
+    position: relative;
+    padding-inline: calc(var(--gutter) + var(--space-1) + (var(--indent, 0) + 2) * 1ch)
+      var(--space-4);
+    text-indent: calc((var(--indent, 0) + 2) * -1ch);
+    counter-increment: line;
+    transition: background-color var(--step-fade);
+  }
+
+  .code-line::before {
+    content: counter(line);
+    position: absolute;
+    left: 0;
+    width: var(--gutter);
+    padding-right: 1em;
+    color: var(--muted);
+    text-align: right;
+    text-indent: 0;
+  }
+
+  .code-line.linked {
+    background: color-mix(in oklab, var(--ink) 4%, transparent);
+  }
+
+  .code-line.linked::before {
+    color: var(--ink);
+    font-weight: var(--weight-strong);
+  }
+
+  .program-code .pg-t-keyword {
+    color: var(--syntax-keyword);
+    font-weight: var(--weight-strong);
+  }
+
+  .program-code .pg-t-function {
+    color: var(--syntax-name);
+  }
+
+  .program-code .pg-t-constant {
+    color: var(--syntax-number);
+  }
+
+  .program-code .pg-t-punctuation {
+    color: var(--muted);
+  }
+
+  /* Modes: E SemiBold with a solid underline, G Regular with a dotted one. */
+  .mode-e {
+    color: var(--change);
+    font-weight: var(--weight-strong);
+    text-decoration: underline solid 1px;
+    text-underline-offset: 0.2em;
+  }
+
+  .mode-g {
+    color: var(--given);
+    text-decoration: underline dotted 1.5px;
+    text-underline-offset: 0.2em;
+  }
+
+  .program-code .mean {
+    color: var(--change);
+    font-weight: var(--weight-strong);
+  }
+
   .pane-title {
     font-size: var(--size-ui);
     font-weight: var(--weight-heading);
@@ -1163,11 +1324,18 @@
 
   /* Stacked: the histograms on one axis, then the statistics. Where the step table has its columns,
      each histogram sits under its program's column and the statistics between them, on the step
-     table's grid; the conditional-mean plot spans the first columns. */
+     table's grid; the conditional-mean plot spans the first columns. The charts, one pane, take the
+     whole width, and leave the statistics their place in the middle columns. */
   .dist-grid {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: "source" "det" "plot" "caption" "side";
+    gap: var(--space-4);
+  }
+
+  .charts {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "source" "det" "plot" "caption";
     gap: var(--space-4);
   }
 
@@ -1187,50 +1355,77 @@
     grid-area: caption;
   }
 
-  .dist-side {
-    grid-area: side;
-  }
-
   .hist,
   .chart-body {
     min-width: 0;
   }
 
   @container (min-width: 720px) and (max-width: 959px) {
-    .dist-grid {
+    .dist-grid,
+    .charts {
       grid-template-columns: var(--run-columns-narrow);
-      grid-template-areas:
-        ". source . det"
-        ". caption caption caption"
-        ". side side side";
+    }
+
+    .dist-grid {
       padding: 0 calc(var(--space-2) + var(--region-gutter, 0px)) 0 3px;
     }
 
-    .dist-grid.against {
+    .dist-charts {
+      grid-column: 1 / -1;
+    }
+
+    .dist-side {
+      grid-column: 2 / -1;
+    }
+
+    .charts {
+      grid-template-areas:
+        ". source . det"
+        ". caption caption caption";
+    }
+
+    .dist-grid.against .charts {
       grid-template-areas:
         ". plot plot plot"
-        ". caption caption caption"
-        ". side side side";
+        ". caption caption caption";
     }
   }
 
   @container (min-width: 960px) {
-    /* The statistics, taller than a histogram, grow the caption's row only, so that the caption
-       stays under its chart. */
-    .dist-grid {
+    .dist-grid,
+    .charts {
       grid-template-columns: var(--run-columns);
-      grid-template-rows: auto 1fr;
-      grid-template-areas:
-        ". source side side det"
-        ". caption side side .";
+    }
+
+    .dist-grid {
       align-items: start;
       padding: 0 calc(var(--space-2) + var(--region-gutter, 0px)) 0 3px;
     }
 
-    .dist-grid.against {
+    .dist-charts {
+      grid-area: 1 / 1 / 2 / -1;
+    }
+
+    .dist-side {
+      grid-area: 1 / 3 / 2 / 5;
+      /* Above the charts' pane, whose middle columns are empty. */
+      z-index: 1;
+    }
+
+    .dist-grid.against .dist-side {
+      grid-area: 1 / 5 / 2 / 6;
+    }
+
+    .charts {
       grid-template-areas:
-        ". plot plot plot side"
-        ". caption caption caption side";
+        ". source . . det"
+        ". caption . . .";
+    }
+
+    .dist-grid.against .charts {
+      grid-template-areas:
+        ". plot plot plot ."
+        ". caption caption caption .";
     }
   }
 
@@ -1401,7 +1596,7 @@
     font-weight: var(--weight-strong);
   }
 
-  table.stats thead td {
+  table.stats :is(thead td, .col-names) {
     width: 20%;
   }
 
@@ -1413,10 +1608,10 @@
     color: var(--change);
   }
 
-  /* The exact values: a row group below the estimates, whose rows keep their heights whatever
+  /* The exact values: rows below the estimates, in the same columns, whose rows keep their heights whatever
      exploration finds, so that nothing moves when it ends. A value row holds a fraction over its
      decimal; a program without values has, in their place, why. */
-  table.stats tbody.exact th[scope="rowgroup"] {
+  table.exact th[scope="rowgroup"] {
     padding: var(--space-4) 0 var(--space-1);
     font-weight: inherit;
     text-align: left;

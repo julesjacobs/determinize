@@ -484,15 +484,16 @@ export function stateSize(expr: Expr): number {
  * The frames of a run of `source` at `seed`, at most `maxSymbolicSteps` steps of the symbolic
  * machine, each followed by at most `maxSyncSteps` steps of either program. Each frame recomputes
  * the whole state, so the frames also stop once the sizes of the symbolic states add up to more
- * than `maxShownSize`; the final values are then left out, as computing them costs as much.
+ * than `maxShownSize`; the final values are then left out, as computing them costs as much. It
+ * yields before each frame.
  */
-export function runCoupledTrace(
+export function* coupledTraceSteps(
   source: string,
-  seed = 1,
-  maxSymbolicSteps = 1000,
-  maxSyncSteps = 200,
-  maxShownSize = Infinity,
-): CoupledTrace {
+  seed: number,
+  maxSymbolicSteps: number,
+  maxSyncSteps: number,
+  maxShownSize: number,
+): Generator<void, CoupledTrace> {
   const prepared = prepareRuntime(source);
   const streams = makeStreams(seed);
   // The machines' expressions are never changed in place, so frames share them.
@@ -519,6 +520,7 @@ export function runCoupledTrace(
   let stopped: CoupledTrace["stopped"] = null;
 
   for (let stepIndex = 0; ; stepIndex++) {
+    yield;
     if (stepIndex > maxSymbolicSteps) {
       stopped = "steps";
       break;
@@ -603,6 +605,20 @@ export function runCoupledTrace(
     ok,
     stopped,
   };
+}
+
+/** `coupledTraceSteps`, run to its end. */
+export function runCoupledTrace(
+  source: string,
+  seed = 1,
+  maxSymbolicSteps = 1000,
+  maxSyncSteps = 200,
+  maxShownSize = Infinity,
+): CoupledTrace {
+  const steps = coupledTraceSteps(source, seed, maxSymbolicSteps, maxSyncSteps, maxShownSize);
+  let step = steps.next();
+  while (!step.done) step = steps.next();
+  return step.value;
 }
 
 /** The value that an ordinary run of `expr` ends in within `maxSteps` steps, if any. */

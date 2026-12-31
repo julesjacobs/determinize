@@ -7,6 +7,8 @@ import { deflateRawSync, inflateRawSync } from "node:zlib";
 import type { Page } from "@playwright/test";
 import { expect, test } from "@playwright/test";
 import type { ExactState } from "../src/core/exact.ts";
+import { modelText, reasonText } from "../src/core/exact-text.ts";
+import type { ExactColumn } from "../src/core/panes.ts";
 import type { Store } from "../src/ui/store.ts";
 
 declare global {
@@ -194,6 +196,20 @@ const outcomes: { programs: [ExactState, ExactState]; shows: RegExp }[] = [
   },
 ];
 
+/** What the pane gets of an exploration that ends in `state`. */
+function column(state: ExactState): ExactColumn {
+  const values =
+    state.kind === "finite"
+      ? {
+          mean: state.mean,
+          variance: state.variance,
+          returned: state.returnProbability,
+          rejected: state.rejectionProbability,
+        }
+      : null;
+  return { kind: state.kind, model: modelText(state), reason: reasonText(state, " "), values };
+}
+
 for (const width of [390, 768, 1440]) {
   test(`at ${width} px, the exact values take the same room whatever exploration finds`, async ({
     page,
@@ -215,14 +231,9 @@ for (const width of [390, 768, 1440]) {
     for (const { programs, shows } of outcomes) {
       await page.evaluate(async ([source, determinized]) => {
         const store = await window.DeterminizeSim.ready;
-        const exact = store.exact as unknown as { value: Store["exact"]["value"] };
-        if (!exact.value) throw new Error("the noisy iteration has no exact values");
-        exact.value = {
-          ...exact.value,
-          programs: { source, determinized },
-          done: source.kind !== "exploring",
-        };
-      }, programs);
+        const done = source.kind !== "exploring";
+        store.panes.exact.value = { source, determinized, done };
+      }, programs.map(column));
       await expect(page.locator("#exact")).toHaveText(shows);
       expect(await measure(), JSON.stringify(programs)).toEqual(found);
     }
@@ -308,7 +319,7 @@ test("a counterexample, a list output and a program Lean rejects have no exact v
   await expect(page.locator("#exact")).toBeHidden();
   await page.goto(linkTo("true + 1"));
   await expect(page.locator("#exact")).toBeHidden();
-  expect(await page.evaluate(async () => (await window.DeterminizeSim.ready).exact.value)).toBe(
-    null,
-  );
+  await expect
+    .poll(() => page.evaluate(async () => (await window.DeterminizeSim.ready).panes.exact.value))
+    .toBe(null);
 });

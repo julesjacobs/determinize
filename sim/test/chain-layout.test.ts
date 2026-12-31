@@ -1,7 +1,7 @@
 // The layout of chains by Graphviz's dot: every chain of a complete model of
-// test/fixtures/lean-exact.json that the worker sends, in both modes, laid out as the chain worker
-// lays it out, has its nodes apart and its labels inside the drawing; the text of the nodes and
-// edges is as the page shows it; and the chain worker's messages are checked.
+// test/fixtures/lean-exact.json that the runner sends, in both modes, laid out as the runner lays
+// it out, has its nodes apart and its labels inside the drawing; the text of the nodes and
+// edges is as the page shows it.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
@@ -24,7 +24,6 @@ import type { ChainData } from "../src/core/exact.ts";
 import { chainData } from "../src/core/exact.ts";
 import { explore, subjectProgram } from "../src/core/finite/explore.ts";
 import { exploreAdditive } from "../src/core/finite/reward.ts";
-import { isChainLayoutRequest, isChainLayoutResponse } from "../src/core/protocol.ts";
 import type { ExactFixture } from "./lean-exact.ts";
 
 const root = new URL("../../", import.meta.url);
@@ -45,7 +44,7 @@ function chainOf(source: string, subject: "source" | "determinized", additive: b
   return explored.kind === "complete" ? chainData(explored) : null;
 }
 
-/** The chain laid out as the chain worker lays it out: the narrowest of its dot sources. */
+/** The chain laid out as the runner lays it out: the narrowest of its dot sources. */
 function layout(chain: Drawn, source: string, additive: boolean) {
   const text = chainText(chain, source, additive);
   const layouts = chainDots(text, chain.edges).map((dot) =>
@@ -207,23 +206,6 @@ test("dot measures every edge label at the code face's advance", () => {
       assert.ok(Math.abs(drawn.width - label.length * advance) < 0.05, `${label}: ${drawn.width}`);
     }
   }
-});
-
-test("the chain worker's messages pass their validators, and malformed ones don't", () => {
-  const [{ chain, source, additive }] = drawn.values();
-  const { layout: laid } = layout(chain, source, additive);
-  const request = { type: "chain-layout", id: 3, dots: ["digraph {}"], nodes: 2, edges: 1 };
-  assert.equal(isChainLayoutRequest(request), true);
-  assert.equal(isChainLayoutRequest({ ...request, nodes: "2" }), false);
-  assert.equal(isChainLayoutRequest({ ...request, dots: [] }), false);
-  const response = structuredClone({ type: "chain-layout", id: 3, layout: laid });
-  assert.equal(isChainLayoutResponse(response), true);
-  assert.equal(isChainLayoutResponse({ type: "chain-layout-failed", id: 3, message: "…" }), true);
-  const edge = { ...laid.entry, curve: laid.entry.curve.slice(0, 2) };
-  assert.equal(isChainLayoutResponse({ ...response, layout: { ...laid, entry: edge } }), false);
-  const node = { ...laid.nodes[0], x: Number.NaN };
-  assert.equal(isChainLayoutResponse({ ...response, layout: { ...laid, nodes: [node] } }), false);
-  assert.equal(isChainLayoutResponse({ ...response, id: "3" }), false);
 });
 
 test("a layout that misses a node is refused", () => {

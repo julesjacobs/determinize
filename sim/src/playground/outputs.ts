@@ -4,37 +4,62 @@
 // (`premises`), the steps of one run (`steps`), the finite models' exact values (`exact`) and each
 // program's chain (`source-chain`, `determinized-chain`). Long work runs in slices with a pause
 // between them, so that a cancel ends it.
+import type { Item } from "@paidia/protocol";
+import { MAX_STEP_TITLE_LENGTH, MAX_TRACE_STEPS } from "@paidia/protocol";
+import type {
+  ActionContext,
+  ProduceContext,
+  Produced,
+  TextDocument,
+  TraceStep,
+} from "@paidia/worker";
+import { traceItem } from "@paidia/worker";
 import type { Analysis } from "../core/compiler/analyze.ts";
 import type { Expr } from "../core/compiler/ast.ts";
 import type { PrintedSpan } from "../core/compiler/pretty.ts";
 import { prettyExpr, prettyWithSpans } from "../core/compiler/pretty.ts";
 import { sourcePrettyWithSpans } from "../core/compiler/print.ts";
-import type { ChainData, ExactOutcome } from "../core/exact.ts";
-import { outcomeSteps } from "../core/exact.ts";
-import { defaultLimits } from "../core/finite/explore.ts";
-import { rewardExplorer } from "../core/finite/reward.ts";
-import { formatNumber } from "../core/format.ts";
+import type { ChainData, ExactState } from "../core/exact.ts";
+import { modelText, reasonText } from "../core/exact-text.ts";
+import { formatNumber, thin } from "../core/format.ts";
+import type { PaneArgs } from "../core/panes.ts";
 import { affineToNumber, isConcreteAffine } from "../core/runtime/affine.ts";
+import type { Frame } from "../core/runtime/semantics.ts";
 import { runIndex, runnerOf, sliceMs } from "../core/sampler.ts";
 import type { RunOutcome, Summary } from "../core/statistics.ts";
 import { addRuns, noRuns, runsOf, statsOf, varianceRatio } from "../core/statistics.ts";
-import { outcomesOf, runCoupling } from "../core/trace.ts";
-import { thin } from "../ui/charts.ts";
-import { modelText, reasonText } from "../ui/exact-view.ts";
+import { outcomesOf } from "../core/trace.ts";
+import { premiseVerdict } from "../core/verdict.ts";
 import type { Draw } from "../ui/steps.ts";
 import { stepFacts } from "../ui/steps.ts";
-import { premiseVerdict } from "../ui/verdict.ts";
 import { histogramSvg } from "./histogram.ts";
 import { analysisOf, lines } from "./language.ts";
-import type { Document, Item, ProduceContext, Produced } from "./rpc.ts";
+import type { PaneContext } from "./panes.ts";
+import {
+  chainPanes,
+  checkPanes,
+  coupled,
+  exactPanes,
+  explored,
+  histogramPanes,
+  paneArgs,
+  pause,
+  programPanes,
+  statisticsPanes,
+  stepsPanes,
+} from "./panes.ts";
 
-/** The runs of each program that the outputs of the runs make, at seed 1, as the simulator's first
- * batches. */
-export const runCount = 10000;
-const seed = 1;
-/** The steps of one run that `steps` shows. */
-const shownSteps = 60;
-
+/** The parameters that playground/source.json declares, with their defaults there: the seed of run 0,
+ * and the runs of each program. */
+interface Params {
+  seed: number;
+  runs: number;
+}
+const params = ({ args }: Pick<ProduceContext, "args">): Params => ({
+  seed: 1,
+  runs: 10000,
+  ...(args as Partial<Params> | undefined),
+});
 const kinds = {
   code: "application/vnd.playground.code+json",
   diagnostics: "application/vnd.playground.diagnostics+json",
@@ -44,15 +69,6 @@ const kinds = {
 };
 
 const subjects = ["Source", "Determinized"] as const;
-
-/** Ends work that the host cancelled; the loop answers the request as cancelled. */
-class Cancelled extends Error {}
-
-/** Lets the worker take messages, a cancel among them. */
-async function pause(signal: AbortSignal) {
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  if (signal.aborted) throw new Cancelled();
-}
 
 /** A line of text; as a line, it ends the block that the host and the conformance kit print. */
 const text = (data: string, id?: string): Item => ({
@@ -70,7 +86,7 @@ const containers = new Set(["Let", "Lam", "Rec", "If", "Case", "MatchList"]);
  * to, as the simulator's determinized pane links them. The keywords of containers map to nothing,
  * so that they don't mark the whole of their bodies.
  */
-function code(document: Document, printed: { text: string; spans: PrintedSpan[] }) {
+function code(document: TextDocument, printed: { text: string; spans: PrintedSpan[] }) {
   const at = lines(document.text);
   const out = lines(printed.text);
   // The spans come outermost first, so an inner node takes its text over from the outer ones.
@@ -100,7 +116,7 @@ function code(document: Document, printed: { text: string; spans: PrintedSpan[] 
 }
 
 /** Why there is nothing to show: Lean's diagnostics. */
-function rejected(document: Document, analysis: Analysis & { ok: false }): Produced {
+function rejected(document: TextDocument, analysis: Analysis & { ok: false }): Produced {
   const at = lines(document.text);
   const diagnostics = analysis.diagnostics.map((d) => ({
     range: at.range({ from: d.from ?? 0, to: d.to ?? d.from ?? 0 }),
@@ -144,21 +160,30 @@ export function determinized({ document }: ProduceContext): Produced {
   return rejected(document, analysis);
 }
 
-/** The table of the runs' statistics. */
+/** A statistic as a table's cell: rounded as `formatNumber` rounds, empty where there is none, and
+ * in words where it is infinite. */
+function cell(value: number) {
+  if (Number.isNaN(value)) return null;
+  return Number.isFinite(value) ? Number(formatNumber(value)) : formatNumber(value);
+}
+
+/** The runs' statistics, a row for each program, so that the numbers of a column compare. */
 function runsTable(summaries: [Summary, Summary]) {
-  const stats = summaries.map(statsOf);
-  const row = (label: string, f: (i: number) => string) => [label, f(0), f(1)];
+  const rows = summaries.map((summary, i) => {
+    const { mean, standardError, variance } = statsOf(summary);
+    return [
+      subjects[i],
+      cell(mean),
+      cell(1.96 * standardError),
+      cell(variance),
+      // Returned values that aren't numbers count too, as in `premises`.
+      summary.runs - summary.rejected - summary.failed,
+      summary.runs,
+    ];
+  });
   return {
     kind: kinds.table,
-    data: {
-      columns: ["", "Source", "Determinized"],
-      rows: [
-        row("Mean", (i) => formatNumber(stats[i].mean)),
-        row("95 % ±", (i) => formatNumber(1.96 * stats[i].standardError)),
-        row("Variance", (i) => formatNumber(stats[i].variance)),
-        row("Returned", (i) => `${thin(summaries[i].count)} of ${thin(summaries[i].runs)}`),
-      ],
-    },
+    data: { columns: ["", "Mean", "95 % ±", "Variance", "Returned", "Runs"], rows },
   };
 }
 
@@ -171,17 +196,24 @@ function valueCounts(outcomes: RunOutcome[]) {
   return counts;
 }
 
-/** The runs of both programs, for the last few texts: the outputs of the runs share them. */
+/** The runs of both programs, for the last few texts and parameters: the outputs of the runs share
+ * them. */
 const runsCache = new Map<string, { outcomes: [RunOutcome[], RunOutcome[]] } | null>();
 
-async function sampled(analysis: Analysis, key: string, signal: AbortSignal) {
+async function sampled(
+  analysis: Analysis,
+  text: string,
+  { seed, runs }: Params,
+  signal: AbortSignal,
+) {
+  const key = `${seed}:${runs}:${text}`;
   if (runsCache.has(key)) return runsCache.get(key) ?? null;
   const runner = runnerOf(analysis);
   let result: { outcomes: [RunOutcome[], RunOutcome[]] } | null = null;
   if (runner) {
     const outcomes: [RunOutcome[], RunOutcome[]] = [[], []];
     let deadline = Date.now() + sliceMs;
-    for (let index = 0; index < runCount; index++) {
+    for (let index = 0; index < runs; index++) {
       const run = runIndex(runner, seed, index);
       outcomes[0].push(run.source);
       outcomes[1].push(run.determinized);
@@ -197,11 +229,12 @@ async function sampled(analysis: Analysis, key: string, signal: AbortSignal) {
   return result;
 }
 
-/** `runCount` runs of both programs, run i of both at seed 1 + i, so that they share their G
+/** The runs of both programs, run i of both at the seed plus i, so that they share their G
  * draws, with what `histogram`, `statistics` and `premises` show of them; or why there are none. */
-async function measured({ document, signal }: ProduceContext) {
+async function measured(context: ProduceContext) {
+  const { document, signal } = context;
   const analysis = analysisOf(document.text);
-  const result = await sampled(analysis, document.text, signal);
+  const result = await sampled(analysis, document.text, params(context), signal);
   if (!result) {
     return {
       ran: false,
@@ -231,8 +264,8 @@ export async function histogram(context: ProduceContext): Promise<Produced> {
     })),
   );
   if (drawn) {
-    items.push({ kind: "image/svg+xml", data: drawn.svg });
-    const { outside } = drawn;
+    const { svg, text: words, outside } = drawn;
+    items.push({ kind: "image/svg+xml", data: svg, text: words });
     if (outside > 0)
       items.push(text(`${thin(outside)} run${outside === 1 ? "" : "s"} outside the axis`));
   }
@@ -270,7 +303,7 @@ export async function statistics(context: ProduceContext): Promise<Produced> {
 export async function premises(context: ProduceContext): Promise<Produced> {
   const m = await measured(context);
   if (!m.ran) return m.rejected;
-  const verdict = premiseVerdict(m.analysis, m.summaries[0], seed);
+  const verdict = premiseVerdict(m.analysis, m.summaries[0], params(context).seed);
   const checked = [
     ["Typed at float[E]", verdict.type],
     ["Domain-safe", verdict.safe],
@@ -325,96 +358,87 @@ const printed = (expr: Expr) => prettyExpr(rounded(expr));
 const roundedText = (text: string) =>
   text.replace(/\d+\.\d{5,}(?:e[+-]?\d+)?/g, (number) => formatNumber(Number(number)));
 
-/** A draw of a step: what it bound, the value and the distribution. */
-function drawn(draw: Draw) {
-  const value = printed(draw.value);
-  return `${draw.name && draw.name !== "_" ? `${draw.name} = ` : ""}${value} from ${roundedText(draw.distribution)}`;
+/** A draw of a step: what it bound, and the value. */
+const bound = ({ name, value }: Draw) =>
+  `${name && name !== "_" ? `${name} = ` : ""}${printed(value)}`;
+
+/** A step's title, which the host takes up to a length. */
+const titled = (title: string) =>
+  title.length > MAX_STEP_TITLE_LENGTH ? `${title.slice(0, MAX_STEP_TITLE_LENGTH - 1)}…` : title;
+
+/** A step of the run: its draw as the title, the part of the source that it reduces, both programs
+ * after it, and what it drew from. The programs come first, so that they stand still from step to
+ * step. */
+function traceStep(previous: Frame | null, frame: Frame, at: ReturnType<typeof lines>): TraceStep {
+  const { reduced, gDraw, eDraw, mean } = stepFacts(previous, frame);
+  const title = gDraw
+    ? `G draw ${bound(gDraw)}`
+    : eDraw
+      ? `E draw ${bound(eDraw)}, source only`
+      : previous
+        ? null
+        : "Start";
+  const notes = [
+    ...(gDraw ? [`Both programs draw from ${roundedText(gDraw.distribution)}.`] : []),
+    ...(eDraw ? [`The source draws from ${roundedText(eDraw.distribution)}.`] : []),
+    ...(mean ? [`${roundedText(mean.call)} = ${printed(mean.value)}`] : []),
+  ];
+  const program = (label: string, expr: Expr) => ({
+    kind: kinds.code,
+    data: { language: "determinize", text: `(* ${label} *)\n${printed(expr)}` },
+  });
+  return {
+    ...(title === null ? {} : { title: titled(title) }),
+    ...(reduced ? { range: at.range({ from: reduced.from, to: reduced.headTo }) } : {}),
+    items: [
+      program("source", frame.original),
+      program("determinized", frame.determinized),
+      ...(notes.length > 0 ? [text(notes.join("\n"))] : []),
+    ],
+  };
 }
 
-/** The steps of one run at `at`. */
-export function steps(document: Document, at = seed): Produced {
+/** The steps of the run at the seed, which the reader goes through, and how it ends. */
+export async function steps(context: ProduceContext): Promise<Produced> {
+  const { document, signal } = context;
   const analysis = analysisOf(document.text);
   if (!analysis.ok && !analysis.counterexample) return rejected(document, analysis);
-  const trace = runCoupling(document.text, at);
-  const positions = lines(document.text);
-  const items: Item[] = trace.counterexample ? [text(counterexampleNote)] : [];
-  const frames = trace.frames.slice(0, shownSteps);
-  frames.forEach((frame, k) => {
-    const facts = stepFacts(k === 0 ? null : trace.frames[k - 1], frame);
-    const notes = [`step ${frame.step}`];
-    if (facts.gDraw) notes.push(`G draw ${drawn(facts.gDraw)}`);
-    if (facts.eDraw) notes.push(`E draw ${drawn(facts.eDraw)}, source only`);
-    if (facts.mean) notes.push(`${roundedText(facts.mean.call)} = ${printed(facts.mean.value)}`);
-    const source = printed(frame.original);
-    const det = printed(frame.determinized);
-    const body = source === det ? source : `${source}\n(* determinized *)\n${det}`;
-    items.push({
-      kind: kinds.code,
-      id: `step-${frame.step}`,
-      data: { language: "determinize", text: `(* ${notes.join("; ")} *)\n${body}` },
-      ...(facts.reduced
-        ? { source: positions.range({ from: facts.reduced.from, to: facts.reduced.headTo }) }
-        : {}),
-    });
-  });
-  const more = trace.frames.length - frames.length;
+  const { seed } = params(context);
+  const trace = await coupled(document.text, seed, signal);
+  const at = lines(document.text);
+  const { frames } = trace;
+  const shown: TraceStep[] = [];
+  let deadline = Date.now() + sliceMs;
+  for (const [k, frame] of frames.slice(0, MAX_TRACE_STEPS).entries()) {
+    shown.push(traceStep(frames[k - 1] ?? null, frame, at));
+    if (Date.now() >= deadline) {
+      await pause(signal);
+      deadline = Date.now() + sliceMs;
+    }
+  }
   const outcome = outcomesOf(trace);
   const end = trace.stopped
-    ? `Stopped after ${trace.frames.length - 1} steps, the step table's limit`
+    ? `Stopped after ${thin(frames.length - 1)} steps, the simulator's limit`
     : `Source ${ended(outcome.source)}; determinized ${ended(outcome.determinized)}`;
-  items.push({
-    ...text(`${more > 0 ? `${more} more steps. ` : ""}${end}; seed ${at}`, "end"),
-    actions: [{ id: "seed", title: "Another run", args: { seed: at + 1 } }],
-  });
-  return { status: trace.ok ? "ok" : "error", items };
+  return {
+    status: trace.ok ? "ok" : "error",
+    items: [
+      ...(trace.counterexample ? [text(counterexampleNote)] : []),
+      traceItem(shown, trace.stopped !== null || shown.length < frames.length),
+      text(`${end}; ${thin(frames.length - 1)} steps at seed ${seed}`),
+    ],
+  };
 }
 
-/** One program's finite model in Lean's additive mode, the CLI's default, and its exact values,
- * explored in slices. */
-async function explored(
-  program: Parameters<typeof rewardExplorer>[0],
-  source: Parameters<typeof rewardExplorer>[1],
-  signal: AbortSignal,
-): Promise<ExactOutcome> {
-  const exploration = rewardExplorer(program, source, defaultLimits);
-  let deadline = 0;
-  const late = () => Date.now() >= deadline;
-  for (;;) {
-    deadline = Date.now() + sliceMs;
-    const result = exploration.run(late);
-    if (result) {
-      const solving = outcomeSteps(result);
-      for (;;) {
-        deadline = Date.now() + sliceMs;
-        let step = solving.next();
-        while (!step.done && !late()) step = solving.next();
-        if (step.done) return step.value;
-        await pause(signal);
-      }
-    }
-    await pause(signal);
-  }
-}
-
-/** Both programs' outcomes, for the last few texts: `exact` and the chains share them. */
-const exactCache = new Map<string, [ExactOutcome, ExactOutcome]>();
-
+/** Both programs' finite models in Lean's additive mode, the CLI's default, and their exact
+ * values. */
 async function exactOf(analysis: Analysis & { ok: true }, key: string, signal: AbortSignal) {
-  let outcomes = exactCache.get(key);
-  if (!outcomes) {
-    const { source, determinized } = analysis.program;
-    outcomes = [
-      await explored(source, source, signal),
-      await explored(determinized, source, signal),
-    ];
-    exactCache.set(key, outcomes);
-    if (exactCache.size > 4) exactCache.delete(exactCache.keys().next().value as string);
-  }
-  return outcomes;
+  const { source, determinized } = await explored(key, analysis, signal);
+  return [source, determinized] as const;
 }
 
 const exactNumber = (q: { fraction: string; value: number } | null) =>
-  q ? (q.fraction.includes("/") ? `${q.fraction} ≈ ${formatNumber(q.value)}` : q.fraction) : "–";
+  q ? (q.fraction.includes("/") ? `${q.fraction} ≈ ${formatNumber(q.value)}` : q.fraction) : null;
 
 export async function exact({ document, signal }: ProduceContext): Promise<Produced> {
   const analysis = analysisOf(document.text);
@@ -422,7 +446,7 @@ export async function exact({ document, signal }: ProduceContext): Promise<Produ
   const outcomes = await exactOf(analysis, document.text, signal);
   const items: Item[] = [];
   if (outcomes.some((o) => o.kind === "finite")) {
-    const row = (label: string, f: (o: ExactOutcome & { kind: "finite" }) => string) => [
+    const row = (label: string, f: (o: ExactState & { kind: "finite" }) => string | null) => [
       label,
       ...outcomes.map((o) => (o.kind === "finite" ? f(o) : modelText(o))),
     ];
@@ -461,7 +485,7 @@ export async function exact({ document, signal }: ProduceContext): Promise<Produ
   return { status: "ok", items };
 }
 
-function graphOf(document: Document, chain: ChainData & { kind: "chain" }) {
+function graphOf(document: TextDocument, chain: ChainData & { kind: "chain" }) {
   const at = lines(document.text);
   const line = (from: number) => at.position(from).line + 1;
   const nodes = chain.nodes.map((node, i) => {
@@ -507,15 +531,49 @@ async function chain(context: ProduceContext, subject: 0 | 1): Promise<Produced>
   return { status: "ok", items: [text(why)] };
 }
 
+/** What the simulator's page asks of an item that a run of the same text gave: the panes of the
+ * output `action` for other arguments, which take the place of the shown ones. */
+export function act(context: ActionContext): Produced | Promise<Produced> {
+  const { action, args } = context;
+  const asked = paneArgs(args);
+  if (!asked || !Object.hasOwn(panes, action)) throw new Error(`unknown action ${action}`);
+  return panes[action](context, asked);
+}
+
+type Produce = (context: ProduceContext) => Produced | Promise<Produced>;
+
+/** The panes that each output gives the simulator's page, by the output's id. */
+const panes: Record<
+  string,
+  (context: PaneContext, args: PaneArgs) => Produced | Promise<Produced>
+> = {
+  determinized: programPanes,
+  histogram: histogramPanes,
+  statistics: statisticsPanes,
+  premises: checkPanes,
+  steps: stepsPanes,
+  exact: exactPanes,
+  "source-chain": (context, args) => chainPanes(context, args, "source"),
+  "determinized-chain": (context, args) => chainPanes(context, args, "determinized"),
+};
+
+/** The output `id`: its panes where the simulator's page asks for them, and `produce` elsewhere. */
+function withPanes(id: string, produce: Produce): Produce {
+  return (context) => {
+    const args = paneArgs(context.args);
+    return args ? panes[id](context, args) : produce(context);
+  };
+}
+
 /** Each output of playground/source.json, by id. */
-export const outputs: Record<string, (context: ProduceContext) => Produced | Promise<Produced>> = {
-  determinized,
+export const outputs: Record<string, Produce> = {
+  determinized: withPanes("determinized", determinized),
   modes,
-  histogram,
-  statistics,
-  premises,
-  steps: ({ document }) => steps(document),
-  exact,
-  "source-chain": (context) => chain(context, 0),
-  "determinized-chain": (context) => chain(context, 1),
+  histogram: withPanes("histogram", histogram),
+  statistics: withPanes("statistics", statistics),
+  premises: withPanes("premises", premises),
+  steps: withPanes("steps", steps),
+  exact: withPanes("exact", exact),
+  "source-chain": withPanes("source-chain", (context) => chain(context, 0)),
+  "determinized-chain": withPanes("determinized-chain", (context) => chain(context, 1)),
 };

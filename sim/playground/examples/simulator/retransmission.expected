@@ -11,5 +11,46 @@ let receive =
       quality + receive next
 in
   receive true
+Source: mean 5.8839, variance 15.6226
+Determinized: mean 5.8912, variance 5.8902
+Runs from each value up to the next, Source and Determinized:
+0 to 1: 868 and 0
+1 to 2: 843 and 0
+2 to 3: 931 and 0
+3 to 4: 896 and 0
+4 to 5: 940 and 0
+5 to 6: 954 and 8 515
+6 to 7: 940 and 0
+7 to 8: 964 and 96
+8 to 9: 863 and 0
+9 to 10: 632 and 45
+10 to 11: 404 and 1 016
+11 to 12: 192 and 20
+12 to 13: 102 and 42
+13 to 14: 111 and 18
+14 to 15: 70 and 17
+15 to 16: 58 and 133
+16 to 17: 61 and 15
+17 to 18: 49 and 19
+18 to 19: 27 and 14
+19 to 20: 22 and 8
+20 to 21: 22 and 20
+21 to 22: 14 and 6
+22 to 23: 10 and 1
+23 to 24: 11 and 3
+24 to 25: 3 and 3
+25 to 26: 4 and 2
+26 to 27: 2 and 1
+27 to 28: 1 and 1
+28 to 29: 1 and 2
+30 to 31: 0 and 1
+31 to 32: 3 and 1
+32 to 33: 2 and 0
 1 run outside the axis
+	Mean	95 % ±	Variance	Returned	Runs
+Source	5.8839	0.0775	15.6226	10000	10000
+Determinized	5.8912	0.0476	5.8902	10000	10000
 Variance-reduction factor 2.6523
+ok Typed at float[E]
+ok Domain-safe
+ok Returns with positive probability

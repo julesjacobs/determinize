@@ -23,8 +23,9 @@ export function sharedStateOf(store: SharedStore): SharedState {
   };
 }
 
-export function bindUrl(store: SharedStore, restore: (decoded: Decoded) => void) {
-  let written = window.location.hash;
+/** Binds the page's fragment to `store`, whose state came from the fragment `from`. */
+export function bindUrl(store: SharedStore, from: string, restore: (decoded: Decoded) => void) {
+  let written = from;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let opened = true;
   effect(() => {
@@ -43,12 +44,14 @@ export function bindUrl(store: SharedStore, restore: (decoded: Decoded) => void)
     }, writeDelayMs);
   });
   // The fragment navigated to, which the page's own write may have replaced before the event.
-  window.addEventListener("hashchange", async (event) => {
-    const hash = new URL(event.newURL).hash;
+  const follow = async (hash: string) => {
     if (hash === written) return;
     written = hash;
     restore(await decodeShare(hash));
-  });
+  };
+  window.addEventListener("hashchange", (event) => void follow(new URL(event.newURL).hash));
+  // One navigated to while the page loaded, as by a click in the gallery.
+  void follow(window.location.hash);
 }
 
 /** The state's program, or its example's text where they differ only in trailing whitespace, as

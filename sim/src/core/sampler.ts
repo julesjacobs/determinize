@@ -1,16 +1,12 @@
-// Runs the batches of runs of both programs with the port of Lean's evaluator: run i of a program
-// and of its determinization at seed s + i, as Lean's CLI runs `--seed s --samples N`. A batch runs
-// in slices of about 50 ms and reports the outcomes of each slice, so that the thread it runs on
-// handles messages and input between slices. The worker runs it, and so does the page where no
-// worker can start.
+// The runs of both programs with the port of Lean's evaluator: run i of a program and of its
+// determinization at seed s + i, as Lean's CLI runs `--seed s --samples N`. They run in slices of
+// about 50 ms, between which the runner's thread handles messages.
 import type { Analysis } from "./compiler/analyze.ts";
-import { analyze } from "./compiler/analyze.ts";
-import type { Request, Response } from "./protocol.ts";
 import type { GDraw, Node, Outcome } from "./runtime/eval.ts";
 import { display, prepare, run, siteNodes } from "./runtime/eval.ts";
 import { discreteOps, uint64 } from "./runtime/sampling.ts";
-import type { RunOutcome, SiteDraws } from "./statistics.ts";
-import { runsOf } from "./statistics.ts";
+import type { RunOutcome, Runs, SiteDraws, Summary } from "./statistics.ts";
+import { addRuns, noRuns, runsOf } from "./statistics.ts";
 
 /** How long a slice runs: about how often outcomes arrive, and how late a cancel takes effect. */
 export const sliceMs = 50;
@@ -81,80 +77,65 @@ export function siteDraws(sites: number[], traces: GDraw[][]): SiteDraws[] {
   return draws;
 }
 
-/** What the sampler needs from the thread it runs on. */
-export interface SamplerHost {
-  post(response: Response, transfer: ArrayBuffer[]): void;
-  /** Runs `task` once the thread has handled what is pending, as `setTimeout(task, 0)` does. */
-  defer(task: () => void): void;
-  now(): number;
+/**
+ * The runs of one program: what Lean's CLI reports about them, the number each returned (NaN if
+ * none), and the value each drew at each continuous G site (NaN unless it drew there exactly
+ * once).
+ */
+export interface ProgramRuns {
+  summary: Summary;
+  values: number[];
+  draws: Map<number, number[]>;
 }
 
-interface Job {
-  generation: number;
-  runner: Runner | null;
-  seed: number;
-  next: number;
-  end: number;
+function addTo(runs: ProgramRuns, more: Runs) {
+  runs.summary = addRuns(runs.summary, more);
+  for (const value of more.values) runs.values.push(value);
+  for (const { site, values } of more.draws) {
+    const known = runs.draws.get(site);
+    if (known) for (const value of values) known.push(value);
+    else runs.draws.set(site, Array.from(values));
+  }
 }
 
-export function createSampler(host: SamplerHost) {
-  let job: Job | null = null;
-  let scheduled = false;
+/** The G sites that every run so far drew exactly once: those against whose draws its returned
+ * numbers can be plotted. */
+export function eligibleSites(runs: ProgramRuns): number[] {
+  return [...runs.draws]
+    .filter(([, values]) => values.every((value) => !Number.isNaN(value)))
+    .map(([site]) => site);
+}
 
-  function schedule() {
-    if (scheduled) return;
-    scheduled = true;
-    host.defer(slice);
-  }
+/** The runs so far of a program and of its determinization, from run 0 at a seed. */
+export interface Sampling {
+  source: ProgramRuns;
+  determinized: ProgramRuns;
+  /** Goes on for about 50 ms, up to run `target`. */
+  slice(target: number): void;
+}
 
-  function slice() {
-    scheduled = false;
-    const current = job;
-    if (!current) return;
-    const { runner } = current;
-    const deadline = host.now() + sliceMs;
-    const source: RunOutcome[] = [];
-    const determinized: RunOutcome[] = [];
-    const traces = { source: [] as GDraw[][], determinized: [] as GDraw[][] };
-    while (runner && current.next < current.end && (source.length === 0 || host.now() < deadline)) {
-      const outcomes = runIndex(runner, current.seed, current.next);
-      current.next += 1;
-      source.push(outcomes.source);
-      determinized.push(outcomes.determinized);
-      traces.source.push(outcomes.traces.source);
-      traces.determinized.push(outcomes.traces.determinized);
-    }
-    if (runner && source.length > 0) {
-      const batch = {
-        type: "batch" as const,
-        generation: current.generation,
-        source: runsOf(source, siteDraws(runner.gSites, traces.source)),
-        determinized: runsOf(determinized, siteDraws(runner.gSites, traces.determinized)),
-      };
-      const buffers = [batch.source, batch.determinized].flatMap((runs) => [
-        runs.values.buffer,
-        ...runs.draws.map((draws) => draws.values.buffer),
-      ]);
-      host.post(batch, buffers);
-    }
-    if (!runner || current.next === current.end) {
-      job = null;
-      host.post({ type: "done", generation: current.generation }, []);
-      return;
-    }
-    schedule();
-  }
-
-  return {
-    handle(request: Request) {
-      if (request.type === "run") {
-        const { generation, source, seed, from, count } = request;
-        const runner = runnerOf(analyze(source));
-        job = { generation, runner, seed, next: from, end: from + count };
-        schedule();
-      } else if (job?.generation === request.generation) {
-        job = null;
+export function createSampling(runner: Runner, seed: number, now = () => performance.now()) {
+  const none = (): ProgramRuns => ({ summary: noRuns, values: [], draws: new Map() });
+  const sampling: Sampling = {
+    source: none(),
+    determinized: none(),
+    slice(target) {
+      const outcomes = { source: [] as RunOutcome[], determinized: [] as RunOutcome[] };
+      const traces = { source: [] as GDraw[][], determinized: [] as GDraw[][] };
+      const deadline = now() + sliceMs;
+      const first = sampling.source.summary.runs;
+      for (let index = first; index < target && (index === first || now() < deadline); index++) {
+        const run = runIndex(runner, seed, index);
+        for (const program of ["source", "determinized"] as const) {
+          outcomes[program].push(run[program]);
+          traces[program].push(run.traces[program]);
+        }
+      }
+      for (const program of ["source", "determinized"] as const) {
+        const draws = siteDraws(runner.gSites, traces[program]);
+        addTo(sampling[program], runsOf(outcomes[program], draws));
       }
     },
   };
+  return sampling;
 }

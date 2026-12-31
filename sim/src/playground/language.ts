@@ -2,12 +2,12 @@
 // diagnostics, hover (types and modes), completion, signature help for the primitives, and the
 // binders of names (definition, references, highlights and rename). Offsets are UTF-16 code
 // units, as LSP's positions count them.
+import type { Diagnostic, Position, Range } from "@paidia/protocol";
 import type { Analysis } from "../core/compiler/analyze.ts";
 import { analyze } from "../core/compiler/analyze.ts";
 import type { Expr, Span } from "../core/compiler/ast.ts";
 import type { Token } from "../core/compiler/lexer.ts";
 import { lex } from "../core/compiler/lexer.ts";
-import type { Position, Range } from "./rpc.ts";
 
 /** Offsets of a text as LSP positions, and back. */
 export function lines(text: string) {
@@ -112,12 +112,18 @@ function tolerantTokens(text: string, end = text.length): Token[] {
   return [];
 }
 
-export function diagnostics(text: string) {
+/** Lean's rejection of the program, on at least one character: one at the end of the text goes to
+ * its last. An empty program waits to be written; it has nothing wrong to point at. */
+export function diagnostics(text: string): Diagnostic[] {
   const analysis = analysisOf(text);
-  if (analysis.ok) return [];
+  if (analysis.ok || text.trim() === "") return [];
   const at = lines(text);
+  const range = (from: number, to: number) => {
+    const start = Math.min(from, text.length - 1);
+    return at.range({ from: start, to: Math.max(start + 1, Math.min(to, text.length)) });
+  };
   return analysis.diagnostics.map((diagnostic) => ({
-    range: at.range({ from: diagnostic.from ?? 0, to: diagnostic.to ?? diagnostic.from ?? 0 }),
+    range: range(diagnostic.from ?? 0, diagnostic.to ?? 0),
     severity: 1,
     source: "determinize",
     ...(analysis.stage ? { code: analysis.stage } : {}),
@@ -158,15 +164,16 @@ export function hover(text: string, position: Position): string | null {
       if (span.kind === "distribution") {
         const name = /^[a-z_]+/.exec(source)?.[0] ?? "";
         const primitive = primitives[name];
+        const written = /^[a-z_]+\s*\[[EG]\]/.test(source);
         // The call that replaces the draw, as the determinized program prints it.
         const call = source
           .replace(/^gaussian\b/, "gauss")
           .replace(/^([a-z_]+)\s*(\[[EG]\])?/, "mean_$1");
         const mode =
           span.mode === "E"
-            ? `Mode E: determinization replaces this draw by its mean, \`${excerpt(call)}\`${primitive?.mean ? ` (${primitive.mean})` : ""}.`
-            : span.mode === "G"
-              ? "Mode G: the draw stays random, and both programs share it."
+            ? `Mode E${written ? ", as written" : ""}: determinization replaces this draw by its mean, \`${excerpt(call)}\`${primitive?.mean ? ` (${primitive.mean})` : ""}.${written ? "" : " The output depends on this draw affinely."}`
+            : span.mode === "G" || name === "flip"
+              ? `Mode G${written ? ", as written" : ""}: the draw stays random, and both programs share it.${written || name === "flip" ? "" : " The output depends on this draw non-affinely."}`
               : "";
         const draws = primitive ? `\n\nDraws ${primitive.draws}.` : "";
         return `${fence(`${excerpt(source)} : ${span.type}`)}\n\n${mode}${draws}`;
@@ -241,7 +248,7 @@ export function signatureHelp(text: string, position: Position) {
   const label = signature(call.name) as string;
   let start = call.name.length + 1;
   const parameters = params.map((param) => {
-    const range = [start, start + param.length];
+    const range: [number, number] = [start, start + param.length];
     start += param.length + 2;
     return { label: range };
   });
@@ -373,7 +380,8 @@ function* nodes(expr: Expr): Generator<Expr> {
 
 /**
  * The modes that inference gives the draws whose modes the program doesn't write: one hint,
- * `[E]` or `[G]`, right after each such draw's name, where the annotated program writes it.
+ * `[E]` or `[G]`, right after each such draw's name, where the annotated program writes it. It
+ * says on hover what the name does.
  * None for a program that Lean's front end rejects, whose diagnostics say why.
  */
 export function inlayHints(text: string, range?: Range) {
@@ -397,9 +405,11 @@ export function inlayHints(text: string, range?: Range) {
     if (!mode || !name) continue;
     const offset = node.from + name.index + name[0].length;
     if (offset < from || offset > to) continue;
+    const value = hover(text, at.position(offset - 1));
     hints.push({
       position: at.position(offset),
       label: `[${mode}]`,
+      ...(value ? { tooltip: { kind: "markdown", value } } : {}),
       paddingLeft: false,
       paddingRight: false,
     });
